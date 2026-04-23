@@ -31,13 +31,26 @@ logs: ## Tail all service logs
 ps: ## Show service status
 	@$(COMPOSE) ps
 
-cli: ## Drop into an interactive shell inside the influxdb3 container with the CLI on PATH
-	@$(COMPOSE) exec influxdb3 bash
+cli: ## Shell into influxdb3 container; TOKEN is exported and `iql <sql>` runs queries
+	@$(COMPOSE) exec influxdb3 bash -c '\
+	  export TOKEN=$$(cat /var/lib/influxdb3/.bess-token-plain); \
+	  iql() { influxdb3 --token "$$TOKEN" query --database bess "$$1"; }; \
+	  export -f iql; \
+	  echo ""; \
+	  echo "  TOKEN is exported. Try:"; \
+	  echo "    iql \"SELECT COUNT(*) FROM cell_readings\""; \
+	  echo "    influxdb3 --token \$$TOKEN query --database bess \"SELECT 1\""; \
+	  echo ""; \
+	  exec bash'
+
+query: ## One-shot query. Usage: make query sql='SELECT COUNT(*) FROM cell_readings'
+	@test -n "$(sql)" || (echo "usage: make query sql='<SQL>'"; exit 1)
+	@$(COMPOSE) exec influxdb3 bash -c 'influxdb3 --token $$(cat /var/lib/influxdb3/.bess-token-plain) query --database bess "$(sql)"'
 
 cli-example: ## Run a named curated CLI example. Usage: make cli-example name=list-databases
 	@test -n "$(name)" || (echo "usage: make cli-example name=<example>"; exit 1)
 	@grep -A 20 "^## $(name)" CLI_EXAMPLES.md | sed -n '/^```bash/,/^```/p' | sed '1d;$$d' \
-	  | while read -r line; do echo "+ $$line"; $(COMPOSE) exec -T influxdb3 bash -lc "$$line"; done
+	  | while read -r line; do echo "+ $$line"; $(COMPOSE) exec -T influxdb3 bash -lc "export TOKEN=\$$(cat /var/lib/influxdb3/.bess-token-plain); $$line"; done
 
 scenario: ## Run a scenario. Usage: make scenario name=thermal_runaway
 	@test -n "$(name)" || (echo "usage: make scenario name=<scenario>"; exit 1)
