@@ -88,10 +88,12 @@ def test_recent_alerts_returns_rows():
     assert rows[0]["reason"] == "thermal_runaway"
 
 
-def test_cell_heatmap_latest_returns_per_cell_rows():
+def test_cell_heatmap_latest_uses_last_cache():
+    """Heatmap MUST query the LVC, not scan cell_readings — orders of
+    magnitude cheaper at high cardinality."""
     fake = FakeClient(
         {
-            "FROM cell_readings": [
+            "last_cache('cell_readings'": [
                 {
                     "pack_id": "pack-0",
                     "module_id": "mod-0",
@@ -105,4 +107,4 @@ def test_cell_heatmap_latest_returns_per_cell_rows():
     q = Queries(fake, database="bess")
     rows = q.cell_heatmap_latest()
     assert rows[0]["voltage"] == 3.8
-    assert "FROM cell_readings" in fake.calls[0]
+    assert "last_cache('cell_readings', 'cell_last')" in fake.calls[0]

@@ -15,7 +15,7 @@ PACK = "pack-1"
 MODULE = "mod-0"
 CELL = "cell-8"
 START_V = 3.7
-END_V = 3.1
+END_V = 3.0   # hard stop; we want the final write to be ~3.1 (below 3.2 nominal floor)
 DROP_V_PER_S = 0.02
 TICK_INTERVAL_S = 1.0
 
