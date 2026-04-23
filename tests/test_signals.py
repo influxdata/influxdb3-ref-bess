@@ -1,6 +1,7 @@
 import math
 
-from simulator.signals_base import sinusoid, random_walk, step, burst, jitter
+from simulator.signals import Cell, Pack, Site
+from simulator.signals_base import burst, jitter, random_walk, sinusoid, step
 
 
 def test_sinusoid_midline_at_phase_zero():
@@ -52,9 +53,6 @@ def test_jitter_is_deterministic_with_seed():
     j1 = jitter(seed=99, std=0.1)
     j2 = jitter(seed=99, std=0.1)
     assert [j1(t) for t in range(5)] == [j2(t) for t in range(5)]
-
-
-from simulator.signals import Cell, Pack, Site
 
 
 def test_cell_voltage_within_physical_bounds():

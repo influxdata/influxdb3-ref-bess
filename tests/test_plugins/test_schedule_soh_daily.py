@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -54,13 +54,29 @@ class FakeInflux:
 def test_writes_one_rollup_row_per_pack(monkeypatch):
     mod = _load_plugin()
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
-    fake = FakeInflux(query_result=[
-        {"pack_id": "pack-0", "min_voltage": 3.1, "max_temperature_c": 42.0,
-         "avg_current_a": 5.0, "last_soc": 0.65, "last_soh": 0.98, "sample_count": 1234},
-        {"pack_id": "pack-1", "min_voltage": 3.3, "max_temperature_c": 38.0,
-         "avg_current_a": -2.0, "last_soc": 0.71, "last_soh": 0.97, "sample_count": 1000},
-    ])
-    mod.process_scheduled_call(fake, call_time=datetime(2026, 4, 23, 0, 5, tzinfo=timezone.utc))
+    fake = FakeInflux(
+        query_result=[
+            {
+                "pack_id": "pack-0",
+                "min_voltage": 3.1,
+                "max_temperature_c": 42.0,
+                "avg_current_a": 5.0,
+                "last_soc": 0.65,
+                "last_soh": 0.98,
+                "sample_count": 1234,
+            },
+            {
+                "pack_id": "pack-1",
+                "min_voltage": 3.3,
+                "max_temperature_c": 38.0,
+                "avg_current_a": -2.0,
+                "last_soc": 0.71,
+                "last_soh": 0.97,
+                "sample_count": 1000,
+            },
+        ]
+    )
+    mod.process_scheduled_call(fake, call_time=datetime(2026, 4, 23, 0, 5, tzinfo=UTC))
     assert len(fake.writes) == 2
     assert fake.writes[0].m == "pack_rollup_1h"
     assert fake.writes[0].tags["pack_id"] == "pack-0"
@@ -76,5 +92,5 @@ def test_no_writes_when_no_rows(monkeypatch):
     mod = _load_plugin()
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = FakeInflux(query_result=[])
-    mod.process_scheduled_call(fake, call_time=datetime.now(tz=timezone.utc))
+    mod.process_scheduled_call(fake, call_time=datetime.now(tz=UTC))
     assert fake.writes == []

@@ -28,6 +28,7 @@ TICK_INTERVAL_S = 1.0
 
 def _writer_from_env() -> InfluxDB3Writer:
     from simulator.config import Config
+
     cfg = Config.from_env()
     return InfluxDB3Writer(url=cfg.influx_url, token=cfg.influx_token, database=cfg.influx_db)
 
@@ -41,8 +42,16 @@ def run(writer: InfluxDB3Writer | None = None) -> None:
 
     # Ramp
     while temperature < HOLD_TEMP_C:
-        writer.write_record(CellReading(site=SITE, pack_id=PACK, module_id=MODULE,
-                                        cell_id=CELL, voltage=3.8, temperature_c=temperature))
+        writer.write_record(
+            CellReading(
+                site=SITE,
+                pack_id=PACK,
+                module_id=MODULE,
+                cell_id=CELL,
+                voltage=3.8,
+                temperature_c=temperature,
+            )
+        )
         writer.flush()
         log.info("  ramp: %.1f°C", temperature)
         temperature += RISE_RATE_C_PER_S * TICK_INTERVAL_S
@@ -50,8 +59,16 @@ def run(writer: InfluxDB3Writer | None = None) -> None:
 
     # Hold
     for i in range(HOLD_DURATION_S):
-        writer.write_record(CellReading(site=SITE, pack_id=PACK, module_id=MODULE,
-                                        cell_id=CELL, voltage=3.7, temperature_c=HOLD_TEMP_C))
+        writer.write_record(
+            CellReading(
+                site=SITE,
+                pack_id=PACK,
+                module_id=MODULE,
+                cell_id=CELL,
+                voltage=3.7,
+                temperature_c=HOLD_TEMP_C,
+            )
+        )
         writer.flush()
         if i % 10 == 0:
             log.info("  hold: %d/%d s at %.1f°C", i, HOLD_DURATION_S, HOLD_TEMP_C)
@@ -63,7 +80,9 @@ def run(writer: InfluxDB3Writer | None = None) -> None:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     run()
     return 0
 

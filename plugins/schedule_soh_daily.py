@@ -9,7 +9,6 @@ Side effects: writes one row to `pack_rollup_1h` per pack covering the prior 24h
 # do NOT import it. Tests attach a fake via
 # `monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)`.
 
-
 ROLLUP_SQL = """
 SELECT
   p.pack_id AS pack_id,
@@ -32,12 +31,14 @@ def process_scheduled_call(influxdb3_local, call_time, args=None):
     rows = influxdb3_local.query(ROLLUP_SQL)
     influxdb3_local.info(f"soh_daily rollup: {len(rows)} packs, call_time={call_time}")
     for r in rows:
-        lb = (LineBuilder("pack_rollup_1h")
-              .tag("pack_id", str(r["pack_id"]))
-              .float64_field("min_voltage", float(r["min_voltage"]))
-              .float64_field("max_temperature_c", float(r["max_temperature_c"]))
-              .float64_field("avg_current_a", float(r["avg_current_a"]))
-              .float64_field("last_soc", float(r["last_soc"]))
-              .float64_field("last_soh", float(r["last_soh"]))
-              .int64_field("sample_count", int(r["sample_count"])))
+        lb = (
+            LineBuilder("pack_rollup_1h")
+            .tag("pack_id", str(r["pack_id"]))
+            .float64_field("min_voltage", float(r["min_voltage"]))
+            .float64_field("max_temperature_c", float(r["max_temperature_c"]))
+            .float64_field("avg_current_a", float(r["avg_current_a"]))
+            .float64_field("last_soc", float(r["last_soc"]))
+            .float64_field("last_soh", float(r["last_soh"]))
+            .int64_field("sample_count", int(r["sample_count"]))
+        )
         influxdb3_local.write(lb)

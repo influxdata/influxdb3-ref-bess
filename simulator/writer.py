@@ -20,10 +20,12 @@ def _escape_tag(v: str) -> str:
 
 def to_line(record: CellReading | PackReading | InverterReading, ts_ns: int) -> str:
     if isinstance(record, CellReading):
-        tags = (f"site={_escape_tag(record.site)},"
-                f"pack_id={_escape_tag(record.pack_id)},"
-                f"module_id={_escape_tag(record.module_id)},"
-                f"cell_id={_escape_tag(record.cell_id)}")
+        tags = (
+            f"site={_escape_tag(record.site)},"
+            f"pack_id={_escape_tag(record.pack_id)},"
+            f"module_id={_escape_tag(record.module_id)},"
+            f"cell_id={_escape_tag(record.cell_id)}"
+        )
         fields = f"voltage={record.voltage},temperature_c={record.temperature_c}"
         return f"cell_readings,{tags} {fields} {ts_ns}"
     if isinstance(record, PackReading):
@@ -38,8 +40,14 @@ def to_line(record: CellReading | PackReading | InverterReading, ts_ns: int) -> 
 
 
 class InfluxDB3Writer:
-    def __init__(self, url: str, token: str, database: str,
-                 batch_size: int = 5000, flush_interval_s: float = 1.0) -> None:
+    def __init__(
+        self,
+        url: str,
+        token: str,
+        database: str,
+        batch_size: int = 5000,
+        flush_interval_s: float = 1.0,
+    ) -> None:
         self._url = url.rstrip("/")
         self._headers = {
             "Authorization": f"Bearer {token}",
@@ -56,8 +64,10 @@ class InfluxDB3Writer:
         if ts_ns is None:
             ts_ns = time.time_ns()
         self._buf.append(to_line(record, ts_ns))
-        if len(self._buf) >= self._batch_size or \
-                (time.monotonic() - self._last_flush) >= self._flush_interval_s:
+        if (
+            len(self._buf) >= self._batch_size
+            or (time.monotonic() - self._last_flush) >= self._flush_interval_s
+        ):
             self.flush()
 
     def flush(self) -> None:

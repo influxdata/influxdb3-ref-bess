@@ -17,13 +17,16 @@ log = logging.getLogger("simulator")
 def run(cfg: Config) -> None:
     seed = cfg.seed if cfg.seed is not None else int(time.time())
     site = Site(site="S1", n_packs=cfg.n_packs, seed=seed)
-    writer = InfluxDB3Writer(url=cfg.influx_url, token=cfg.influx_token,
-                             database=cfg.influx_db)
+    writer = InfluxDB3Writer(url=cfg.influx_url, token=cfg.influx_token, database=cfg.influx_db)
 
     total_signals = cfg.n_packs * 16 * 12 + cfg.n_packs + 1
     tick_interval_s = max(1.0 / max(cfg.rate_pps / total_signals, 1.0), 0.01)
-    log.info("simulator starting: %d signals, target %d pps, tick every %.3fs",
-             total_signals, cfg.rate_pps, tick_interval_s)
+    log.info(
+        "simulator starting: %d signals, target %d pps, tick every %.3fs",
+        total_signals,
+        cfg.rate_pps,
+        tick_interval_s,
+    )
 
     running = True
 
@@ -53,7 +56,9 @@ def run(cfg: Config) -> None:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     cfg = Config.from_env()
     run(cfg)
     return 0

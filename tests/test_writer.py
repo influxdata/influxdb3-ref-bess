@@ -3,8 +3,9 @@ from simulator.writer import to_line
 
 
 def test_to_line_cell_reading_shape():
-    r = CellReading(site="S1", pack_id="P1", module_id="M1", cell_id="C1",
-                    voltage=3.75, temperature_c=24.1)
+    r = CellReading(
+        site="S1", pack_id="P1", module_id="M1", cell_id="C1", voltage=3.75, temperature_c=24.1
+    )
     line = to_line(r, ts_ns=1_700_000_000_000_000_000)
     assert line.startswith("cell_readings,")
     assert "site=S1" in line

@@ -28,15 +28,15 @@ class FakeLineBuilder:
         self.tags: dict[str, str] = {}
         self.fields: dict[str, object] = {}
 
-    def tag(self, k: str, v: str) -> "FakeLineBuilder":
+    def tag(self, k: str, v: str) -> FakeLineBuilder:
         self.tags[k] = v
         return self
 
-    def string_field(self, k: str, v: str) -> "FakeLineBuilder":
+    def string_field(self, k: str, v: str) -> FakeLineBuilder:
         self.fields[k] = v
         return self
 
-    def float64_field(self, k: str, v: float) -> "FakeLineBuilder":
+    def float64_field(self, k: str, v: float) -> FakeLineBuilder:
         self.fields[k] = v
         return self
 
@@ -64,10 +64,26 @@ def test_no_alert_below_threshold(monkeypatch):
     mod = _load_plugin()
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
-    mod.process_writes(fake, [_batch("cell_readings", [
-        {"site": "S1", "pack_id": "pack-0", "module_id": "mod-0", "cell_id": "cell-1",
-         "voltage": 3.8, "temperature_c": 30.0, "time": 1}
-    ])], args={"threshold": "70"})
+    mod.process_writes(
+        fake,
+        [
+            _batch(
+                "cell_readings",
+                [
+                    {
+                        "site": "S1",
+                        "pack_id": "pack-0",
+                        "module_id": "mod-0",
+                        "cell_id": "cell-1",
+                        "voltage": 3.8,
+                        "temperature_c": 30.0,
+                        "time": 1,
+                    }
+                ],
+            )
+        ],
+        args={"threshold": "70"},
+    )
     assert fake.writes == []
 
 
@@ -75,10 +91,26 @@ def test_alert_on_high_temperature(monkeypatch):
     mod = _load_plugin()
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
-    mod.process_writes(fake, [_batch("cell_readings", [
-        {"site": "S1", "pack_id": "pack-0", "module_id": "mod-3", "cell_id": "cell-5",
-         "voltage": 3.8, "temperature_c": 80.0, "time": 1}
-    ])], args={"threshold": "70"})
+    mod.process_writes(
+        fake,
+        [
+            _batch(
+                "cell_readings",
+                [
+                    {
+                        "site": "S1",
+                        "pack_id": "pack-0",
+                        "module_id": "mod-3",
+                        "cell_id": "cell-5",
+                        "voltage": 3.8,
+                        "temperature_c": 80.0,
+                        "time": 1,
+                    }
+                ],
+            )
+        ],
+        args={"threshold": "70"},
+    )
     assert len(fake.writes) == 1
     w = fake.writes[0]
     assert w.measurement == "alerts"
@@ -94,10 +126,26 @@ def test_uses_default_threshold_if_missing(monkeypatch):
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
     # Default threshold is 70.
-    mod.process_writes(fake, [_batch("cell_readings", [
-        {"site": "S1", "pack_id": "pack-0", "module_id": "mod-3", "cell_id": "cell-5",
-         "voltage": 3.8, "temperature_c": 75.0, "time": 1}
-    ])], args=None)
+    mod.process_writes(
+        fake,
+        [
+            _batch(
+                "cell_readings",
+                [
+                    {
+                        "site": "S1",
+                        "pack_id": "pack-0",
+                        "module_id": "mod-3",
+                        "cell_id": "cell-5",
+                        "voltage": 3.8,
+                        "temperature_c": 75.0,
+                        "time": 1,
+                    }
+                ],
+            )
+        ],
+        args=None,
+    )
     assert len(fake.writes) == 1
 
 
@@ -105,7 +153,23 @@ def test_ignores_other_tables(monkeypatch):
     mod = _load_plugin()
     monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
-    mod.process_writes(fake, [_batch("pack_readings", [
-        {"site": "S1", "pack_id": "pack-0", "current_a": 1.0, "soc": 0.5, "soh": 0.95, "time": 1}
-    ])], args={"threshold": "70"})
+    mod.process_writes(
+        fake,
+        [
+            _batch(
+                "pack_readings",
+                [
+                    {
+                        "site": "S1",
+                        "pack_id": "pack-0",
+                        "current_a": 1.0,
+                        "soc": 0.5,
+                        "soh": 0.95,
+                        "time": 1,
+                    }
+                ],
+            )
+        ],
+        args={"threshold": "70"},
+    )
     assert fake.writes == []

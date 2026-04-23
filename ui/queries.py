@@ -14,7 +14,6 @@ from __future__ import annotations
 import re
 from typing import Any, Protocol
 
-
 _SAFE_PACK_ID = re.compile(r"^pack-\d{1,4}$")
 
 
@@ -56,8 +55,7 @@ class Queries:
             database=self._db,
         )
         alert_rows = self._client.query(
-            "SELECT COUNT(*) AS alert_count_1h "
-            "FROM alerts WHERE time >= NOW() - INTERVAL '1 hour'",
+            "SELECT COUNT(*) AS alert_count_1h FROM alerts WHERE time >= NOW() - INTERVAL '1 hour'",
             database=self._db,
         )
         p = pack_rows[0] if pack_rows else {"avg_soc": None, "avg_soh": None, "pack_count": 0}

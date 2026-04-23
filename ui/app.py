@@ -21,6 +21,7 @@ from ui.queries import Queries, validate_pack_id
 def _read_token() -> str:
     """Prefer INFLUX_TOKEN env var; fall back to the JSON token file."""
     from pathlib import Path
+
     if tok := os.environ.get("INFLUX_TOKEN"):
         return tok
     path = os.environ.get("INFLUX_TOKEN_FILE")
@@ -62,10 +63,14 @@ _queries = Queries(_client, database=INFLUX_DB)
 
 @app.get("/", response_class=HTMLResponse)
 def overview(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "overview.html", {
-        "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
-        "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
-    })
+    return templates.TemplateResponse(
+        request,
+        "overview.html",
+        {
+            "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
+            "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
+        },
+    )
 
 
 @app.get("/partials/kpi", response_class=HTMLResponse)
@@ -77,15 +82,25 @@ def partial_kpi(request: Request) -> HTMLResponse:
 @app.get("/partials/chart/voltage", response_class=HTMLResponse)
 def partial_chart_voltage(request: Request) -> HTMLResponse:
     rows = _queries.pack_min_cell_voltage("pack-0", window="15m")
-    return _chart_partial(request, "chart-voltage", "pack-0 min cell V",
-                          [r["t"] for r in rows], [r["min_v"] for r in rows])
+    return _chart_partial(
+        request,
+        "chart-voltage",
+        "pack-0 min cell V",
+        [r["t"] for r in rows],
+        [r["min_v"] for r in rows],
+    )
 
 
 @app.get("/partials/chart/temperature", response_class=HTMLResponse)
 def partial_chart_temperature(request: Request) -> HTMLResponse:
     rows = _queries.pack_max_cell_temperature("pack-0", window="15m")
-    return _chart_partial(request, "chart-temp", "pack-0 max cell °C",
-                          [r["t"] for r in rows], [r["max_t"] for r in rows])
+    return _chart_partial(
+        request,
+        "chart-temp",
+        "pack-0 max cell °C",
+        [r["t"] for r in rows],
+        [r["max_t"] for r in rows],
+    )
 
 
 @app.get("/partials/heatmap", response_class=HTMLResponse)
@@ -105,7 +120,7 @@ def api_pack_health(pack_id: str) -> JSONResponse:
     try:
         validate_pack_id(pack_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     r = httpx.get(
         f"{INFLUX_URL}/api/v3/engine/pack_health",
         params={"pack_id": pack_id},
@@ -126,16 +141,22 @@ def _to_unix_seconds(ts: Any) -> float:
         return ts / 1e9 if ts > 1e14 else float(ts)
     if isinstance(ts, str):
         from datetime import datetime
+
         return datetime.fromisoformat(ts.rstrip("Z")).timestamp()
     return 0.0
 
 
-def _chart_partial(request: Request, chart_id: str, title: str,
-                   timestamps: list, values: list) -> HTMLResponse:
+def _chart_partial(
+    request: Request, chart_id: str, title: str, timestamps: list, values: list
+) -> HTMLResponse:
     t_seconds = [_to_unix_seconds(t) for t in timestamps]
     v_floats = [float(v) if v is not None else None for v in values]
-    return templates.TemplateResponse(request, "partials/_chart.html", {
-        "chart_id": chart_id,
-        "title": title,
-        "payload": json.dumps({"t": t_seconds, "v": v_floats}),
-    })
+    return templates.TemplateResponse(
+        request,
+        "partials/_chart.html",
+        {
+            "chart_id": chart_id,
+            "title": title,
+            "payload": json.dumps({"t": t_seconds, "v": v_floats}),
+        },
+    )

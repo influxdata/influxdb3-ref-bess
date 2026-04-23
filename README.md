@@ -7,7 +7,33 @@ Engine (WAL + Schedule + Request triggers), Last Value Cache, Distinct Value
 Cache, and a custom FastAPI + HTMX + uPlot dashboard over simulated BESS
 telemetry (4 packs × 192 cells).
 
-![architecture](diagrams/architecture.png)
+```mermaid
+flowchart LR
+  subgraph host[Host machine]
+    direction LR
+    sim["simulator<br/>(Python)"]
+    boot["token-bootstrap<br/>(one-shot)"]
+    inf["InfluxDB 3<br/>Enterprise<br/>+ plugins"]
+    init["influxdb3-init<br/>(DB, caches,<br/>triggers)"]
+    ui["UI<br/>(FastAPI+HTMX)"]
+    scn["scenarios<br/>(on-demand)"]
+  end
+  browser([user browser])
+
+  browser -- :8080 --> ui
+  browser -- :8181 API --> inf
+  boot -. creates admin token .-> inf
+  init -- init sequence --> inf
+  sim -- line protocol --> inf
+  ui -- SQL (read) --> inf
+  ui -- /api/pack_health --> inf
+  scn -- line protocol --> inf
+  inf -. WAL trigger .-> inf
+  inf -. Schedule trigger .-> inf
+  inf -. Request trigger .-> inf
+```
+
+(Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd) — GitHub renders the block above natively.)
 
 ## What's in this repo
 

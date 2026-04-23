@@ -22,6 +22,7 @@ TICK_INTERVAL_S = 1.0
 
 def _writer_from_env() -> InfluxDB3Writer:
     from simulator.config import Config
+
     cfg = Config.from_env()
     return InfluxDB3Writer(url=cfg.influx_url, token=cfg.influx_token, database=cfg.influx_db)
 
@@ -32,8 +33,16 @@ def run(writer: InfluxDB3Writer | None = None) -> None:
     v = START_V
     log.info("cell drift starting on %s/%s/%s/%s", SITE, PACK, MODULE, CELL)
     while v > END_V:
-        writer.write_record(CellReading(site=SITE, pack_id=PACK, module_id=MODULE,
-                                        cell_id=CELL, voltage=v, temperature_c=28.0))
+        writer.write_record(
+            CellReading(
+                site=SITE,
+                pack_id=PACK,
+                module_id=MODULE,
+                cell_id=CELL,
+                voltage=v,
+                temperature_c=28.0,
+            )
+        )
         writer.flush()
         v -= DROP_V_PER_S * TICK_INTERVAL_S
         time.sleep(TICK_INTERVAL_S)
@@ -43,7 +52,9 @@ def run(writer: InfluxDB3Writer | None = None) -> None:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     run()
     return 0
 

@@ -12,8 +12,9 @@ import random
 from collections.abc import Callable
 
 
-def sinusoid(t_seconds: float, period_s: float, amplitude: float, offset: float,
-             phase_rad: float = 0.0) -> float:
+def sinusoid(
+    t_seconds: float, period_s: float, amplitude: float, offset: float, phase_rad: float = 0.0
+) -> float:
     """Instantaneous value of a sine wave at time `t_seconds`.
 
     Returns: offset + amplitude * sin(2π t/period + phase).
@@ -21,9 +22,13 @@ def sinusoid(t_seconds: float, period_s: float, amplitude: float, offset: float,
     return offset + amplitude * math.sin(2.0 * math.pi * t_seconds / period_s + phase_rad)
 
 
-def random_walk(seed: int, step_std: float, start: float = 0.0,
-                min_val: float = float("-inf"),
-                max_val: float = float("inf")) -> Callable[[], float]:
+def random_walk(
+    seed: int,
+    step_std: float,
+    start: float = 0.0,
+    min_val: float = float("-inf"),
+    max_val: float = float("inf"),
+) -> Callable[[], float]:
     """Return a stateful callable producing the next random-walk value.
 
     Each call advances one step. Deterministic given `seed`.
@@ -40,15 +45,19 @@ def random_walk(seed: int, step_std: float, start: float = 0.0,
 
 def step(at_t: float, before: float, after: float) -> Callable[[float], float]:
     """Return a step function: `before` if t<at_t else `after`."""
+
     def inner(t: float) -> float:
         return after if t >= at_t else before
+
     return inner
 
 
 def burst(at_t: float, duration_s: float, magnitude: float) -> Callable[[float], float]:
     """Return a rectangular pulse of height `magnitude` over [at_t, at_t+duration_s]."""
+
     def inner(t: float) -> float:
         return magnitude if at_t <= t < (at_t + duration_s) else 0.0
+
     return inner
 
 
@@ -61,4 +70,5 @@ def jitter(seed: int, std: float) -> Callable[[float], float]:
         if t not in cache:
             cache[t] = rng.gauss(0.0, std)
         return cache[t]
+
     return inner

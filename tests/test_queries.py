@@ -28,17 +28,20 @@ def test_validate_pack_id_accepts_safe_ids():
 
 def test_validate_pack_id_rejects_injection():
     import pytest
+
     for bad in ["' OR 1=1 --", "pack-0; DROP", "pack 0", ""]:
         with pytest.raises(ValueError):
             validate_pack_id(bad)
 
 
 def test_kpi_summary_shape():
-    fake = FakeClient({
-        "FROM pack_readings": [{"avg_soc": 0.72, "avg_soh": 0.96, "pack_count": 4}],
-        "FROM inverter_readings": [{"total_power_kw": 120.4}],
-        "FROM alerts": [{"alert_count_1h": 3}],
-    })
+    fake = FakeClient(
+        {
+            "FROM pack_readings": [{"avg_soc": 0.72, "avg_soh": 0.96, "pack_count": 4}],
+            "FROM inverter_readings": [{"total_power_kw": 120.4}],
+            "FROM alerts": [{"alert_count_1h": 3}],
+        }
+    )
     q = Queries(fake, database="bess")
     out = q.kpi_summary()
     assert out["avg_soc"] == 0.72
@@ -49,9 +52,7 @@ def test_kpi_summary_shape():
 
 
 def test_cell_voltage_series_sql_uses_pack_id():
-    fake = FakeClient({"FROM cell_readings": [
-        {"t": 1, "min_v": 3.1}, {"t": 2, "min_v": 3.2}
-    ]})
+    fake = FakeClient({"FROM cell_readings": [{"t": 1, "min_v": 3.1}, {"t": 2, "min_v": 3.2}]})
     q = Queries(fake, database="bess")
     rows = q.pack_min_cell_voltage("pack-0", window="5m")
     assert rows == [{"t": 1, "min_v": 3.1}, {"t": 2, "min_v": 3.2}]
@@ -60,6 +61,7 @@ def test_cell_voltage_series_sql_uses_pack_id():
 
 def test_cell_voltage_series_rejects_bad_pack_id():
     import pytest
+
     fake = FakeClient({})
     q = Queries(fake, database="bess")
     with pytest.raises(ValueError):
@@ -67,10 +69,19 @@ def test_cell_voltage_series_rejects_bad_pack_id():
 
 
 def test_recent_alerts_returns_rows():
-    fake = FakeClient({"FROM alerts": [
-        {"time": 1, "reason": "thermal_runaway", "severity": "critical",
-         "pack_id": "pack-0", "value": 80.0},
-    ]})
+    fake = FakeClient(
+        {
+            "FROM alerts": [
+                {
+                    "time": 1,
+                    "reason": "thermal_runaway",
+                    "severity": "critical",
+                    "pack_id": "pack-0",
+                    "value": 80.0,
+                },
+            ]
+        }
+    )
     q = Queries(fake, database="bess")
     rows = q.recent_alerts(limit=10)
     assert len(rows) == 1
@@ -78,10 +89,19 @@ def test_recent_alerts_returns_rows():
 
 
 def test_cell_heatmap_latest_returns_per_cell_rows():
-    fake = FakeClient({"FROM cell_readings": [
-        {"pack_id": "pack-0", "module_id": "mod-0", "cell_id": "cell-0",
-         "voltage": 3.8, "temperature_c": 27.1}
-    ]})
+    fake = FakeClient(
+        {
+            "FROM cell_readings": [
+                {
+                    "pack_id": "pack-0",
+                    "module_id": "mod-0",
+                    "cell_id": "cell-0",
+                    "voltage": 3.8,
+                    "temperature_c": 27.1,
+                }
+            ]
+        }
+    )
     q = Queries(fake, database="bess")
     rows = q.cell_heatmap_latest()
     assert rows[0]["voltage"] == 3.8

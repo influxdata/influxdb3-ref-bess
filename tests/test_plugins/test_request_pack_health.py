@@ -40,15 +40,22 @@ def test_returns_400_if_missing_pack_id():
 
 def test_returns_200_with_latest_readings_and_alert():
     mod = _load_plugin()
-    fake = FakeInflux({
-        "FROM pack_readings": [
-            {"time": 1700000000, "current_a": -5.0, "soc": 0.63, "soh": 0.97},
-        ],
-        "FROM alerts": [
-            {"time": 1700000001, "reason": "thermal_runaway", "severity": "critical",
-             "source": "wal_thermal_runaway", "value": 80.0},
-        ],
-    })
+    fake = FakeInflux(
+        {
+            "FROM pack_readings": [
+                {"time": 1700000000, "current_a": -5.0, "soc": 0.63, "soh": 0.97},
+            ],
+            "FROM alerts": [
+                {
+                    "time": 1700000001,
+                    "reason": "thermal_runaway",
+                    "severity": "critical",
+                    "source": "wal_thermal_runaway",
+                    "value": 80.0,
+                },
+            ],
+        }
+    )
     resp = mod.process_request(fake, {"pack_id": "pack-0"}, {}, b"", args=None)
     assert resp["status"] == 200
     body = resp["body"]
@@ -60,10 +67,12 @@ def test_returns_200_with_latest_readings_and_alert():
 
 def test_returns_200_with_null_alert_if_none():
     mod = _load_plugin()
-    fake = FakeInflux({
-        "FROM pack_readings": [{"time": 1, "current_a": 0.0, "soc": 0.5, "soh": 1.0}],
-        "FROM alerts": [],
-    })
+    fake = FakeInflux(
+        {
+            "FROM pack_readings": [{"time": 1, "current_a": 0.0, "soc": 0.5, "soh": 1.0}],
+            "FROM alerts": [],
+        }
+    )
     resp = mod.process_request(fake, {"pack_id": "pack-9"}, {}, b"", args=None)
     assert resp["status"] == 200
     assert resp["body"]["latest_alert"] is None

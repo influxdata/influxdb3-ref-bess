@@ -1,4 +1,5 @@
 """Simulator runtime configuration loaded from environment."""
+
 from __future__ import annotations
 
 import json
@@ -24,13 +25,13 @@ class Config:
     influx_url: str
     influx_token: str
     influx_db: str
-    rate_pps: int          # aggregate points per second
+    rate_pps: int  # aggregate points per second
     n_packs: int
     seed: int | None
     duration_s: int | None  # None = run forever
 
     @classmethod
-    def from_env(cls) -> "Config":
+    def from_env(cls) -> Config:
         return cls(
             influx_url=os.environ.get("INFLUX_URL", "http://influxdb3:8181"),
             influx_token=_read_token(),

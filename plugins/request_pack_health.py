@@ -28,8 +28,11 @@ def process_request(influxdb3_local, query_parameters, request_headers, request_
     latest = latest_rows[0] if latest_rows else None
     latest_alert = alert_rows[0] if alert_rows else None
 
-    return {"status": 200, "body": {
-        "pack_id": pack_id,
-        "latest": latest,
-        "latest_alert": latest_alert,
-    }}
+    return {
+        "status": 200,
+        "body": {
+            "pack_id": pack_id,
+            "latest": latest,
+            "latest_alert": latest_alert,
+        },
+    }
