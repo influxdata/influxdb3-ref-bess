@@ -116,19 +116,19 @@ class Queries:
 
         Used by: /partials/heatmap.
         Why: instant visual spot-check for any hot/low cell — the "at a glance"
-        view every BESS operator wants.
+        view every BESS operator wants. Backed by the Last Value Cache
+        (`cell_last`) for sub-ms response regardless of historical table size.
+        Returns exactly one row per (site, pack_id, module_id, cell_id) tuple
+        — 768 cells at default scale.
 
-        Note: the Last Value Cache `cell_last` is configured but the correct
-        SQL syntax to read from it is still TBD (see Checkpoint #1 amendment
-        #11). Fallback: an ORDER BY time DESC + DISTINCT approach. If the
-        cardinality gets large this becomes slow — revisit once we know the
-        right cache-read syntax.
+        Note on syntax: `last_cache(<table>, <cache_name>)` is a table-valued
+        function. Arguments MUST be single-quoted strings. `cache_name` is
+        omittable if the table has only one LVC.
         """
         sql = (
             "SELECT pack_id, module_id, cell_id, voltage, temperature_c "
-            "FROM cell_readings "
-            "WHERE time >= NOW() - INTERVAL '2 minutes' "
-            "ORDER BY time DESC LIMIT 10000"
+            "FROM last_cache('cell_readings', 'cell_last') "
+            "ORDER BY pack_id, module_id, cell_id"
         )
         return self._client.query(sql, database=self._db)
 

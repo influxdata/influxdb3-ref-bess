@@ -72,6 +72,30 @@ Show the Processing Engine triggers registered.
 influxdb3 query --database bess --token $TOKEN "SELECT * FROM system.processing_engine_triggers"
 ```
 
+## lvc-latest
+Latest voltage and temperature per cell via the Last Value Cache. Returns
+exactly one row per (pack, module, cell) tuple — 768 rows at default scale.
+The `last_cache()` function is a table-valued function; args must be
+single-quoted strings.
+
+```bash
+influxdb3 query --database bess --token $TOKEN "SELECT pack_id, module_id, cell_id, voltage, temperature_c FROM last_cache('cell_readings', 'cell_last') ORDER BY pack_id, module_id, cell_id LIMIT 10"
+```
+
+## lvc-count
+Confirm the Last Value Cache cardinality matches expected cells (768 at default scale).
+
+```bash
+influxdb3 query --database bess --token $TOKEN "SELECT COUNT(*) AS n FROM last_cache('cell_readings', 'cell_last')"
+```
+
+## distinct-cell-ids
+Read the Distinct Value Cache — unique cell_id values.
+
+```bash
+influxdb3 query --database bess --token $TOKEN "SELECT * FROM distinct_cache('cell_readings', 'cell_id_distinct') LIMIT 10"
+```
+
 ## pack-health-api
 Call the Request-trigger HTTP endpoint directly (bypassing the UI proxy).
 

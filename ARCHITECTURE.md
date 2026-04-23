@@ -85,12 +85,24 @@ themselves are idempotent: safe to restart, no state stored outside InfluxDB.
 ## 5. Enterprise features used
 
 - **Processing Engine**: three triggers (above).
-- **Last Value Cache** (`cell_last`): configured on `cell_readings`. The
-  correct read-side SQL is still TBD — `SELECT ... FROM cell_last` returns
-  `table 'public.iox.cell_last' not found`. Look for a `last_cache(...)`
-  function form in the docs.
+- **Last Value Cache** (`cell_last`): configured on `cell_readings`. Read via
+  the table-valued function `last_cache('cell_readings', 'cell_last')`.
+  Returns exactly one row per unique tag set with the latest field values —
+  768 rows/poll at default scale for this repo. Used by the UI's cell-heatmap
+  query; far cheaper than scanning `cell_readings` with `ORDER BY time DESC`
+  because the cache is maintained in-memory as writes land.
+
+  ```sql
+  SELECT pack_id, module_id, cell_id, voltage, temperature_c
+  FROM last_cache('cell_readings', 'cell_last')
+  ORDER BY pack_id, module_id, cell_id
+  ```
+
+  Arguments must be single-quoted strings. The `cache_name` argument is
+  omittable if only one LVC exists for the table.
 - **Distinct Value Cache** (`cell_id_distinct`): configured on
-  `cell_readings.cell_id`. Same read-side syntax question.
+  `cell_readings.cell_id`. Read via `distinct_cache('cell_readings',
+  'cell_id_distinct')` following the same pattern.
 
 ## 6. Token bootstrap (admin token flow)
 
