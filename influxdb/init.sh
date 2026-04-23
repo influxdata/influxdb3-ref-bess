@@ -88,8 +88,35 @@ ensure_caches() {
 }
 
 ensure_triggers() {
-    # Populated by Task 16. Left intentionally empty for Task 6.
-    return 0
+    log "registering processing-engine triggers"
+
+    # WAL trigger on cell_readings
+    idempotent "trigger thermal_runaway" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "table:cell_readings" \
+        --path "wal_thermal_runaway.py" \
+        --trigger-arguments "threshold=70" \
+        thermal_runaway
+
+    # Schedule trigger: daily at 00:05 UTC
+    idempotent "trigger soh_daily" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "cron:5 0 * * *" \
+        --path "schedule_soh_daily.py" \
+        soh_daily
+
+    # Request trigger: HTTP path /api/v3/engine/pack_health
+    idempotent "trigger pack_health" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "request:pack_health" \
+        --path "request_pack_health.py" \
+        pack_health
+
+    # Enable all triggers (idempotent — enabling an already-enabled trigger is a no-op).
+    for t in thermal_runaway soh_daily pack_health; do
+        cli enable trigger "${t}" --database "${INFLUX_DB}" 2>/dev/null || \
+            log "trigger ${t} enable no-op"
+    done
 }
 
 main() {
