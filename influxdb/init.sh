@@ -84,7 +84,7 @@ ensure_caches() {
     idempotent "last_cache cell_last" create last_cache cell_last \
         --database "${INFLUX_DB}" --table cell_readings
     idempotent "distinct_cache cell_id_distinct" create distinct_cache cell_id_distinct \
-        --database "${INFLUX_DB}" --table cell_readings --column cell_id
+        --database "${INFLUX_DB}" --table cell_readings --columns cell_id
 }
 
 ensure_triggers() {
