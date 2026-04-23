@@ -20,13 +20,24 @@ To refresh:
 
 Refresh when the license expires or its trial period needs renewal.
 
-## Scenario integration tests (deferred)
+## Scenario integration tests
 
-`tests/test_scenarios/` is intentionally empty. The scenario-integration
-tests documented in the original pilot plan predate the actual-working admin
-token bootstrap flow (see `ARCHITECTURE.md` § "Token bootstrap"). They need
-a rewrite using the offline admin-token pattern and the correct CLI flag
-forms before they'll pass. Tracked as follow-up.
+`tests/test_scenarios/` runs against a LIVE running stack (not a per-test
+testcontainer). To run locally:
+
+```bash
+make up                              # stack must be up
+./.venv/bin/pytest tests/test_scenarios -q -m scenario
+```
+
+The session-scoped fixture in `tests/conftest.py` reads the operator token
+from inside the running `influxdb3` container. If the stack isn't up, all
+scenario tests skip with a clear message.
+
+The scenario tests are NOT wired into the main CI flow yet (`.github/
+workflows/scenarios.yml` is still `if: false`). Wiring them in requires a
+reusable stack-up step with license-volume restore — same pattern as
+`smoke.yml`. Task for Phase 2 when this pilot becomes the template.
 
 ## Plan amendments
 
