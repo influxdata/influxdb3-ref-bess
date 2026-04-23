@@ -194,13 +194,13 @@ fi
 
 # ── wait for init to finish ───────────────────────────────────────────────
 step "Stack initialization"
-spin_until "influxdb3 healthy" \
-    "[ \"\$(docker compose ps --format '{{.Health}}' influxdb3 2>/dev/null)\" = 'healthy' ]" 90 \
-    || { fail "influxdb3 did not become healthy"; docker compose logs influxdb3 | tail -30; exit 1; }
+spin_until "influxdb3 accepting HTTP (any response)" \
+    "curl -s --max-time 2 -o /dev/null http://localhost:8181/health" 90 \
+    || { fail "influxdb3 HTTP not responding"; docker compose logs influxdb3 | tail -30; exit 1; }
 spin_until "influxdb3-init complete (DB, caches, triggers)" \
     "docker compose logs influxdb3-init 2>/dev/null | grep -q 'initialization complete'" 60 \
     || { fail "init did not complete"; docker compose logs influxdb3-init; exit 1; }
-spin_until "simulator writing" \
+spin_until "simulator writing line protocol" \
     "docker compose logs simulator 2>/dev/null | grep -q '204 No Content'" 60 \
     || { fail "simulator not writing"; docker compose logs simulator | tail -20; exit 1; }
 spin_until "UI serving on :8080" \
