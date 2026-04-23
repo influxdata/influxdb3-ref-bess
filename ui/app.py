@@ -62,8 +62,7 @@ _queries = Queries(_client, database=INFLUX_DB)
 
 @app.get("/", response_class=HTMLResponse)
 def overview(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse("overview.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "overview.html", {
         "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
         "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
     })
@@ -72,8 +71,7 @@ def overview(request: Request) -> HTMLResponse:
 @app.get("/partials/kpi", response_class=HTMLResponse)
 def partial_kpi(request: Request) -> HTMLResponse:
     kpi = _queries.kpi_summary()
-    return templates.TemplateResponse("partials/_kpi_row.html",
-                                      {"request": request, "kpi": kpi})
+    return templates.TemplateResponse(request, "partials/_kpi_row.html", {"kpi": kpi})
 
 
 @app.get("/partials/chart/voltage", response_class=HTMLResponse)
@@ -93,15 +91,13 @@ def partial_chart_temperature(request: Request) -> HTMLResponse:
 @app.get("/partials/heatmap", response_class=HTMLResponse)
 def partial_heatmap(request: Request) -> HTMLResponse:
     rows = _queries.cell_heatmap_latest()
-    return templates.TemplateResponse("partials/_heatmap.html",
-                                      {"request": request, "cells": rows})
+    return templates.TemplateResponse(request, "partials/_heatmap.html", {"cells": rows})
 
 
 @app.get("/partials/alerts", response_class=HTMLResponse)
 def partial_alerts(request: Request) -> HTMLResponse:
     rows = _queries.recent_alerts(limit=20)
-    return templates.TemplateResponse("partials/_alerts.html",
-                                      {"request": request, "alerts": rows})
+    return templates.TemplateResponse(request, "partials/_alerts.html", {"alerts": rows})
 
 
 @app.get("/api/pack_health")
@@ -122,8 +118,7 @@ def api_pack_health(pack_id: str) -> JSONResponse:
 
 def _chart_partial(request: Request, chart_id: str, title: str,
                    timestamps: list, values: list) -> HTMLResponse:
-    return templates.TemplateResponse("partials/_chart.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "partials/_chart.html", {
         "chart_id": chart_id,
         "title": title,
         "payload": json.dumps({"t": timestamps, "v": values}),
