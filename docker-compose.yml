@@ -28,7 +28,12 @@ services:
     ports:
       - "8181:8181"
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.bess-operator-token"]
+      # /health requires auth and returns 401 for unauth'd probes. We don't
+      # care about the status code here — we only want to know the server is
+      # responding. `curl -s --max-time 2 -o /dev/null` exits 0 on any HTTP
+      # round-trip (200, 401, whatever). Also require the operator token file
+      # written by influxdb3-init so downstream services don't start early.
+      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.bess-operator-token"]
       interval: 5s
       timeout: 3s
       retries: 120

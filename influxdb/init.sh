@@ -16,9 +16,13 @@ TOKEN_FILE="/var/lib/influxdb3/.bess-operator-token"
 log() { echo "[init] $*"; }
 
 wait_for_api() {
+    # /health requires auth and returns 401 for unauth'd probes. We only care
+    # whether the server is responding to HTTP at all. `curl -s -o /dev/null`
+    # exits 0 on any successful HTTP round-trip (including 401). Exit 7 means
+    # connection refused — that's when we loop.
     local url="${INFLUX_HOST}/health"
     for _ in $(seq 1 120); do
-        if curl -sf "$url" >/dev/null 2>&1; then return 0; fi
+        if curl -s --max-time 2 -o /dev/null "$url"; then return 0; fi
         sleep 1
     done
     echo "[init] FATAL: influxdb3 API did not become ready" >&2
