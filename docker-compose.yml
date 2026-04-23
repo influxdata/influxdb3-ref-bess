@@ -7,6 +7,10 @@ services:
   token-bootstrap:
     image: influxdb:3-enterprise
     container_name: bess-token-bootstrap
+    environment:
+      # Image defaults set the deprecated LOG_FILTER; unset and replace.
+      INFLUXDB3_UNSET_VARS: LOG_FILTER
+      INFLUXDB3_LOG_FILTER: info
     volumes:
       - influxdb-data:/var/lib/influxdb3
     entrypoint: ["sh", "-c"]
@@ -37,6 +41,8 @@ services:
       INFLUXDB3_NODE_IDENTIFIER_PREFIX: bess-node
       INFLUXDB3_OBJECT_STORE: file
       INFLUXDB3_DATA_DIR: /var/lib/influxdb3
+      INFLUXDB3_UNSET_VARS: LOG_FILTER
+      INFLUXDB3_LOG_FILTER: info
     command: >
       serve
         --node-id bess-node0
@@ -72,6 +78,9 @@ services:
     depends_on:
       influxdb3:
         condition: service_started
+    environment:
+      INFLUXDB3_UNSET_VARS: LOG_FILTER
+      INFLUXDB3_LOG_FILTER: info
     volumes:
       - influxdb-data:/var/lib/influxdb3
       - ./influxdb/init.sh:/usr/local/bin/bess-init.sh:ro
