@@ -29,9 +29,10 @@ wait_for_api() {
     exit 1
 }
 
-# Reads the "token" field from a JSON file without requiring jq.
+# Reads the "token" field from a JSON file without requiring jq or python3
+# (the influxdb:3-enterprise base image has neither readily available).
 read_token_json() {
-    python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['token'])" "$1"
+    sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n1
 }
 
 ensure_token() {
