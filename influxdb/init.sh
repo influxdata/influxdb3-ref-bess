@@ -42,8 +42,9 @@ ensure_token() {
     # Bootstrap: mint an admin token via the recovery endpoint. In this demo
     # we store it as the operator token; a production setup would mint a
     # scoped permission token from this admin and then discard the admin.
+    # --regenerate prompts for interactive "yes" confirmation; pipe it in.
     log "minting admin/operator token via recovery endpoint"
-    influxdb3 create token \
+    echo yes | influxdb3 create token \
         --admin --regenerate \
         --host "${RECOVERY_HOST}" \
         --output-file "${TOKEN_FILE}"
