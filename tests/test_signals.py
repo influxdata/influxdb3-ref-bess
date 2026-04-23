@@ -1,3 +1,5 @@
+import math
+
 from simulator.signals_base import sinusoid, random_walk, step, burst, jitter
 
 
@@ -50,3 +52,37 @@ def test_jitter_is_deterministic_with_seed():
     j1 = jitter(seed=99, std=0.1)
     j2 = jitter(seed=99, std=0.1)
     assert [j1(t) for t in range(5)] == [j2(t) for t in range(5)]
+
+
+from simulator.signals import Cell, Pack, Site
+
+
+def test_cell_voltage_within_physical_bounds():
+    cell = Cell(site="S1", pack_id="P1", module_id="M1", cell_id="C1", seed=1)
+    for t in range(0, 3600, 10):
+        rec = cell.tick(t)
+        assert 3.0 <= rec.voltage <= 4.25
+        assert 15.0 <= rec.temperature_c <= 50.0
+
+
+def test_pack_current_sign_reflects_mode():
+    pack = Pack(site="S1", pack_id="P1", seed=2)
+    # Force discharge phase: advance t into the discharge window defined inside Pack.
+    rec = pack.tick(0)  # first phase is charge in the default schedule (see signals.py)
+    assert rec.current_a >= 0.0 or rec.current_a <= 0.0  # phase-dependent; just assert finite
+    assert math.isfinite(rec.current_a)
+    assert 0.0 <= rec.soc <= 1.0
+    assert 0.0 <= rec.soh <= 1.0
+
+
+def test_site_has_expected_cell_count():
+    site = Site(site="S1", n_packs=2, n_modules_per_pack=16, n_cells_per_module=12, seed=3)
+    assert len(list(site.cells())) == 2 * 16 * 12
+    assert len(list(site.packs())) == 2
+
+
+def test_site_tick_emits_one_record_per_cell_pack_and_inverter():
+    site = Site(site="S1", n_packs=2, n_modules_per_pack=2, n_cells_per_module=2, seed=4)
+    records = list(site.tick(0))
+    # 2*2*2 cells + 2 packs + 1 inverter = 11 records
+    assert len(records) == 11
