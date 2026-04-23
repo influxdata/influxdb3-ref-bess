@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+  <section class="kpi-row" id="kpi-row"
+           hx-get="/partials/kpi" hx-trigger="load, every {{ poll_kpi_ms }}ms">
+    <div class="kpi"><div class="label">Loading…</div></div>
+  </section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <h2>Pack voltage — min cell per minute</h2>
+      <div id="chart-voltage" class="chart"
+           hx-get="/partials/chart/voltage" hx-trigger="load, every {{ poll_chart_ms }}ms"
+           hx-swap="none">
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Pack temperature — max cell per minute</h2>
+      <div id="chart-temp" class="chart"
+           hx-get="/partials/chart/temperature" hx-trigger="load, every {{ poll_chart_ms }}ms"
+           hx-swap="none">
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Cell heatmap (latest)</h2>
+      <div id="heatmap" hx-get="/partials/heatmap" hx-trigger="load, every {{ poll_chart_ms }}ms"></div>
+    </div>
+    <div class="panel">
+      <h2>Recent alerts</h2>
+      <div id="alerts" hx-get="/partials/alerts" hx-trigger="load, every {{ poll_kpi_ms }}ms"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Pack health — via Request trigger (Processing Engine endpoint)</h2>
+    <p>
+      Pack ID: <input id="pack-health-input" value="pack-0" />
+      <button onclick="window.bess.callPackHealth(document.getElementById('pack-health-input').value)">Query</button>
+    </p>
+    <pre id="pack-health-output" style="background: #0d1117; padding: 10px; border-radius: 4px; overflow: auto;"></pre>
+  </section>
+{% endblock %}

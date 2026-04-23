@@ -1,0 +1,130 @@
+"""FastAPI app. Serves the BESS overview page and HTMX partials.
+
+All SQL lives in ui/queries.py. Routes here are thin adapters.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from ui.queries import Queries, validate_pack_id
+
+
+def _read_token() -> str:
+    """Prefer INFLUX_TOKEN env var; fall back to the JSON token file."""
+    from pathlib import Path
+    if tok := os.environ.get("INFLUX_TOKEN"):
+        return tok
+    path = os.environ.get("INFLUX_TOKEN_FILE")
+    if not path:
+        raise RuntimeError("set INFLUX_TOKEN or INFLUX_TOKEN_FILE")
+    return json.loads(Path(path).read_text())["token"]
+
+
+INFLUX_URL = os.environ.get("INFLUX_URL", "http://influxdb3:8181")
+INFLUX_DB = os.environ.get("INFLUX_DB", "bess")
+INFLUX_TOKEN = _read_token()
+
+
+class _HttpClient:
+    """Minimal adapter exposing .query(sql, database) for Queries."""
+
+    def __init__(self, url: str, token: str) -> None:
+        self._url = url.rstrip("/")
+        self._headers = {"Authorization": f"Bearer {token}"}
+        self._c = httpx.Client(timeout=10.0)
+
+    def query(self, sql: str, database: str) -> list[dict[str, Any]]:
+        r = self._c.post(
+            f"{self._url}/api/v3/query_sql",
+            headers={**self._headers, "Content-Type": "application/json"},
+            json={"db": database, "q": sql, "format": "json"},
+        )
+        r.raise_for_status()
+        return r.json()
+
+
+app = FastAPI(title="BESS Reference")
+app.mount("/static", StaticFiles(directory="ui/static"), name="static")
+templates = Jinja2Templates(directory="ui/templates")
+
+_client = _HttpClient(INFLUX_URL, INFLUX_TOKEN)
+_queries = Queries(_client, database=INFLUX_DB)
+
+
+@app.get("/", response_class=HTMLResponse)
+def overview(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse("overview.html", {
+        "request": request,
+        "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
+        "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
+    })
+
+
+@app.get("/partials/kpi", response_class=HTMLResponse)
+def partial_kpi(request: Request) -> HTMLResponse:
+    kpi = _queries.kpi_summary()
+    return templates.TemplateResponse("partials/_kpi_row.html",
+                                      {"request": request, "kpi": kpi})
+
+
+@app.get("/partials/chart/voltage", response_class=HTMLResponse)
+def partial_chart_voltage(request: Request) -> HTMLResponse:
+    rows = _queries.pack_min_cell_voltage("pack-0", window="15m")
+    return _chart_partial(request, "chart-voltage", "pack-0 min cell V",
+                          [r["t"] for r in rows], [r["min_v"] for r in rows])
+
+
+@app.get("/partials/chart/temperature", response_class=HTMLResponse)
+def partial_chart_temperature(request: Request) -> HTMLResponse:
+    rows = _queries.pack_max_cell_temperature("pack-0", window="15m")
+    return _chart_partial(request, "chart-temp", "pack-0 max cell °C",
+                          [r["t"] for r in rows], [r["max_t"] for r in rows])
+
+
+@app.get("/partials/heatmap", response_class=HTMLResponse)
+def partial_heatmap(request: Request) -> HTMLResponse:
+    rows = _queries.cell_heatmap_latest()
+    return templates.TemplateResponse("partials/_heatmap.html",
+                                      {"request": request, "cells": rows})
+
+
+@app.get("/partials/alerts", response_class=HTMLResponse)
+def partial_alerts(request: Request) -> HTMLResponse:
+    rows = _queries.recent_alerts(limit=20)
+    return templates.TemplateResponse("partials/_alerts.html",
+                                      {"request": request, "alerts": rows})
+
+
+@app.get("/api/pack_health")
+def api_pack_health(pack_id: str) -> JSONResponse:
+    try:
+        validate_pack_id(pack_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    r = httpx.get(
+        f"{INFLUX_URL}/api/v3/engine/pack_health",
+        params={"pack_id": pack_id},
+        headers={"Authorization": f"Bearer {INFLUX_TOKEN}"},
+        timeout=5.0,
+    )
+    r.raise_for_status()
+    return JSONResponse(r.json())
+
+
+def _chart_partial(request: Request, chart_id: str, title: str,
+                   timestamps: list, values: list) -> HTMLResponse:
+    return templates.TemplateResponse("partials/_chart.html", {
+        "request": request,
+        "chart_id": chart_id,
+        "title": title,
+        "payload": json.dumps({"t": timestamps, "v": values}),
+    })
