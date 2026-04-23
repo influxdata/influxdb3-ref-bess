@@ -98,10 +98,11 @@ ensure_triggers() {
         --trigger-arguments "threshold=70" \
         thermal_runaway
 
-    # Schedule trigger: daily at 00:05 UTC
+    # Schedule trigger: daily at 00:05:00 UTC.
+    # Enterprise uses 6-field cron: <sec> <min> <hour> <dom> <mon> <dow>.
     idempotent "trigger soh_daily" create trigger \
         --database "${INFLUX_DB}" \
-        --trigger-spec "cron:5 0 * * *" \
+        --trigger-spec "cron:0 5 0 * * *" \
         --path "schedule_soh_daily.py" \
         soh_daily
 
