@@ -1,0 +1,10 @@
+<div class="kpi"><div class="label">Avg SoC</div>
+  <div class="value">{{ '%.1f'|format((kpi.avg_soc or 0) * 100) }}%</div></div>
+<div class="kpi"><div class="label">Avg SoH</div>
+  <div class="value">{{ '%.1f'|format((kpi.avg_soh or 0) * 100) }}%</div></div>
+<div class="kpi"><div class="label">Inverter kW</div>
+  <div class="value">{{ '%.1f'|format(kpi.total_power_kw or 0) }}</div></div>
+<div class="kpi"><div class="label">Packs</div>
+  <div class="value">{{ kpi.pack_count or 0 }}</div></div>
+<div class="kpi"><div class="label">Alerts (1h)</div>
+  <div class="value">{{ kpi.alerts_1h or 0 }}</div></div>

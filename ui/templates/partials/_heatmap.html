@@ -1,0 +1,13 @@
+{# cells is a flat list ordered by pack/module/cell. Grid wraps by CSS. #}
+<div class="heatmap" style="grid-template-columns: repeat(24, 1fr);">
+  {% for c in cells %}
+    {%- set t = c.temperature_c or 0 -%}
+    {%- if t > 70 -%}{% set color = '#f85149' %}
+    {%- elif t > 50 -%}{% set color = '#d29922' %}
+    {%- elif t > 35 -%}{% set color = '#e3b341' %}
+    {%- else -%}{% set color = '#3fb950' %}
+    {%- endif %}
+    <div class="cell" title="{{ c.pack_id }}/{{ c.module_id }}/{{ c.cell_id }} — {{ '%.1f'|format(t) }}°C / {{ '%.2f'|format(c.voltage or 0) }}V"
+         style="background: {{ color }};"></div>
+  {% endfor %}
+</div>

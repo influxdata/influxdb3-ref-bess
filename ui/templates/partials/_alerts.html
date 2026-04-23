@@ -1,0 +1,16 @@
+<table class="alerts">
+  <thead><tr><th>Time</th><th>Severity</th><th>Pack</th><th>Reason</th><th>Value</th></tr></thead>
+  <tbody>
+  {% for a in alerts %}
+    <tr>
+      <td>{{ a.time }}</td>
+      <td class="severity-{{ a.severity or 'warn' }}">{{ a.severity or '-' }}</td>
+      <td>{{ a.pack_id or '-' }}</td>
+      <td>{{ a.reason or '-' }}</td>
+      <td>{{ '%.1f'|format(a.value or 0) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" style="color:#8b949e">No alerts in window.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
