@@ -103,7 +103,7 @@ services:
       INFLUX_TOKEN_FILE: /tokens/.bess-operator-token
     volumes:
       - influxdb-data:/tokens:ro
-    entrypoint: ["sh", "-c", "python -m simulator.scenarios.${SCENARIO}"]
+    entrypoint: ["sh", "-c", "python -m simulator.scenarios.${SCENARIO:-}"]
     restart: "no"
 
 volumes:
