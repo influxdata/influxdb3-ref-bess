@@ -62,22 +62,29 @@ cli() {
     influxdb3 "$@" --host "${INFLUX_HOST}" --token "${token}"
 }
 
-ensure_database() {
-    if cli show databases 2>/dev/null | grep -q "^${INFLUX_DB}\$"; then
-        log "database ${INFLUX_DB} already exists"
+# Run a `cli ...` command; treat "already exists / Conflict" as success.
+idempotent() {
+    local label="$1"; shift
+    local out
+    if out=$(cli "$@" 2>&1); then
+        log "created ${label}"
+    elif echo "$out" | grep -qE "already exists|Conflict|409"; then
+        log "${label} already exists"
     else
-        log "creating database ${INFLUX_DB}"
-        cli create database "${INFLUX_DB}"
+        echo "[init] FATAL while creating ${label}: $out" >&2
+        exit 1
     fi
 }
 
+ensure_database() {
+    idempotent "database ${INFLUX_DB}" create database "${INFLUX_DB}"
+}
+
 ensure_caches() {
-    cli create last_cache cell_last \
-        --database "${INFLUX_DB}" --table cell_readings \
-        2>/dev/null || log "last_cache cell_last likely exists"
-    cli create distinct_cache cell_id_distinct \
-        --database "${INFLUX_DB}" --table cell_readings --column cell_id \
-        2>/dev/null || log "distinct_cache cell_id_distinct likely exists"
+    idempotent "last_cache cell_last" create last_cache cell_last \
+        --database "${INFLUX_DB}" --table cell_readings
+    idempotent "distinct_cache cell_id_distinct" create distinct_cache cell_id_distinct \
+        --database "${INFLUX_DB}" --table cell_readings --column cell_id
 }
 
 ensure_triggers() {
