@@ -1,0 +1,107 @@
+name: influxdb3-ref-bess
+
+services:
+  influxdb3:
+    image: influxdb:3-enterprise
+    container_name: bess-influxdb3
+    environment:
+      INFLUXDB3_ENTERPRISE_LICENSE_EMAIL: ${INFLUXDB3_ENTERPRISE_EMAIL:?set INFLUXDB3_ENTERPRISE_EMAIL in .env}
+      INFLUXDB3_ENTERPRISE_LICENSE_TYPE: ${INFLUXDB3_ENTERPRISE_LICENSE_TYPE:-trial}
+      INFLUXDB3_PLUGIN_DIR: /plugins
+      INFLUXDB3_NODE_IDENTIFIER_PREFIX: bess-node
+      INFLUXDB3_OBJECT_STORE: file
+      INFLUXDB3_DATA_DIR: /var/lib/influxdb3
+    command: >
+      serve
+        --node-id bess-node0
+        --cluster-id bess
+        --mode all
+        --object-store file
+        --data-dir /var/lib/influxdb3
+        --plugin-dir /plugins
+        --admin-token-recovery-http-bind 0.0.0.0:8182
+    volumes:
+      - influxdb-data:/var/lib/influxdb3
+      - ./plugins:/plugins:ro
+      - ./influxdb/init.sh:/usr/local/bin/bess-init.sh:ro
+    ports:
+      - "8181:8181"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.bess-operator-token"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+      start_period: 5s
+
+  influxdb3-init:
+    image: influxdb:3-enterprise
+    container_name: bess-influxdb3-init
+    depends_on:
+      influxdb3:
+        condition: service_started
+    volumes:
+      - influxdb-data:/var/lib/influxdb3
+      - ./influxdb/init.sh:/usr/local/bin/bess-init.sh:ro
+      - ./plugins:/plugins:ro
+    entrypoint: ["/usr/local/bin/bess-init.sh"]
+    restart: "no"
+
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    container_name: bess-simulator
+    depends_on:
+      influxdb3:
+        condition: service_healthy
+    environment:
+      INFLUX_URL: http://influxdb3:8181
+      INFLUX_DB: bess
+      INFLUX_TOKEN_FILE: /tokens/.bess-operator-token
+      SIM_RATE: ${SIM_RATE:-50}
+      SIM_CARDINALITY: ${SIM_CARDINALITY:-4}
+      SIM_SEED: ${SIM_SEED:-}
+    command: ["python", "-m", "simulator.main"]
+    volumes:
+      - influxdb-data:/tokens:ro
+
+  ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: bess-ui
+    depends_on:
+      influxdb3:
+        condition: service_healthy
+    environment:
+      INFLUX_URL: http://influxdb3:8181
+      INFLUX_DB: bess
+      INFLUX_TOKEN_FILE: /tokens/.bess-operator-token
+      UI_POLL_KPI_MS: ${UI_POLL_KPI_MS:-2000}
+      UI_POLL_CHART_MS: ${UI_POLL_CHART_MS:-5000}
+    command: ["uvicorn", "ui.app:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - influxdb-data:/tokens:ro
+
+  scenarios:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    container_name: bess-scenarios
+    profiles: ["scenarios"]
+    depends_on:
+      influxdb3:
+        condition: service_healthy
+    environment:
+      INFLUX_URL: http://influxdb3:8181
+      INFLUX_DB: bess
+      INFLUX_TOKEN_FILE: /tokens/.bess-operator-token
+    volumes:
+      - influxdb-data:/tokens:ro
+    entrypoint: ["sh", "-c", "python -m simulator.scenarios.${SCENARIO}"]
+    restart: "no"
+
+volumes:
+  influxdb-data:
