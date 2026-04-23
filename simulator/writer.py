@@ -6,12 +6,15 @@ and adapt. Batches on count OR time, whichever comes first.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
 import httpx
 
 from simulator.signals import CellReading, InverterReading, PackReading
+
+log = logging.getLogger("simulator.writer")
 
 
 def _escape_tag(v: str) -> str:
@@ -45,8 +48,8 @@ class InfluxDB3Writer:
         url: str,
         token: str,
         database: str,
-        batch_size: int = 5000,
-        flush_interval_s: float = 1.0,
+        batch_size: int = 1000,
+        flush_interval_s: float = 2.0,
     ) -> None:
         self._url = url.rstrip("/")
         self._headers = {
@@ -59,6 +62,9 @@ class InfluxDB3Writer:
         self._buf: list[str] = []
         self._last_flush = time.monotonic()
         self._client = httpx.Client(timeout=10.0)
+        self._total_written = 0
+        self._total_flushes = 0
+        self._last_stats_log = time.monotonic()
 
     def write_record(self, record: Any, ts_ns: int | None = None) -> None:
         if ts_ns is None:
@@ -73,6 +79,7 @@ class InfluxDB3Writer:
     def flush(self) -> None:
         if not self._buf:
             return
+        n = len(self._buf)
         body = "\n".join(self._buf).encode("utf-8")
         self._buf.clear()
         self._last_flush = time.monotonic()
@@ -83,6 +90,24 @@ class InfluxDB3Writer:
             content=body,
         )
         resp.raise_for_status()
+        self._total_written += n
+        self._total_flushes += 1
+        # Rate-limited stats line — one every 10s regardless of flush cadence.
+        now = time.monotonic()
+        if now - self._last_stats_log >= 10.0:
+            elapsed = now - self._last_stats_log
+            log.info(
+                "wrote %d lines in %d flushes over %.1fs (~%d lines/s, %d lines/flush, total=%d)",
+                self._total_written,
+                self._total_flushes,
+                elapsed,
+                int(self._total_written / max(elapsed, 1e-9)),
+                int(self._total_written / max(self._total_flushes, 1)),
+                self._total_written,
+            )
+            self._total_written = 0
+            self._total_flushes = 0
+            self._last_stats_log = now
 
     def close(self) -> None:
         self.flush()

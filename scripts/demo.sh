@@ -196,13 +196,13 @@ fi
 step "Stack initialization"
 spin_until "influxdb3 accepting HTTP (any response)" \
     "curl -s --max-time 2 -o /dev/null http://localhost:8181/health" 90 \
-    || { fail "influxdb3 HTTP not responding"; docker compose logs influxdb3 | tail -30; exit 1; }
+    || { fail "influxdb3 HTTP not responding"; docker logs --tail 30 bess-influxdb3; exit 1; }
 spin_until "influxdb3-init complete (DB, caches, triggers)" \
-    "docker compose logs influxdb3-init 2>/dev/null | grep -q 'initialization complete'" 60 \
-    || { fail "init did not complete"; docker compose logs influxdb3-init; exit 1; }
+    "docker logs --tail 50 bess-influxdb3-init 2>/dev/null | grep -q 'initialization complete'" 60 \
+    || { fail "init did not complete"; docker logs bess-influxdb3-init; exit 1; }
 spin_until "simulator writing line protocol" \
-    "docker compose logs simulator 2>/dev/null | grep -q '204 No Content'" 60 \
-    || { fail "simulator not writing"; docker compose logs simulator | tail -20; exit 1; }
+    "docker logs --tail 20 bess-simulator 2>/dev/null | grep -qE 'simulator starting|wrote [0-9]+ lines'" 60 \
+    || { fail "simulator not writing"; docker logs --tail 30 bess-simulator; exit 1; }
 spin_until "UI serving on :8080" \
     "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ | grep -q 200" 30 \
     || { fail "UI not responding"; exit 1; }

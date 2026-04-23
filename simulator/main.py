@@ -59,6 +59,8 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    # httpx logs one INFO line per HTTP request — deafening on a tight loop.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = Config.from_env()
     run(cfg)
     return 0
