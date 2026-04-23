@@ -1,0 +1,12 @@
+name: scenarios
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  scenarios:
+    runs-on: ubuntu-latest
+    # Deferred: tests/test_scenarios is gated on a rewrite per plan amendments.
+    if: false
+    steps:
+      - run: echo "scenario integration tests TBD"

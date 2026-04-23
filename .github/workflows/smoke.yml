@@ -1,0 +1,34 @@
+name: smoke
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e '.[dev]'
+      - name: Write .env with email from secret and restore volume
+        env:
+          EMAIL: ${{ secrets.INFLUXDB3_ENTERPRISE_EMAIL }}
+          ARCHIVE_B64: ${{ secrets.INFLUXDB3_LICENSE_ARCHIVE_B64 }}
+        run: |
+          if [ -z "$EMAIL" ] || [ -z "$ARCHIVE_B64" ]; then
+            echo "::warning::smoke test secrets not set — skipping"
+            exit 0
+          fi
+          cp .env.example .env
+          sed -i "s|^INFLUXDB3_ENTERPRISE_EMAIL=.*$|INFLUXDB3_ENTERPRISE_EMAIL=${EMAIL}|" .env
+          echo "$ARCHIVE_B64" | base64 -d > /tmp/license-archive.tar
+          docker volume create influxdb3-ref-bess_influxdb-data
+          docker run --rm \
+            -v influxdb3-ref-bess_influxdb-data:/var/lib/influxdb3 \
+            -v /tmp/license-archive.tar:/archive.tar:ro \
+            alpine sh -c "cd /var/lib/influxdb3 && tar xf /archive.tar"
+      - run: pytest tests/test_smoke.py -q -m smoke
+        env:
+          RUN_SMOKE_DESTRUCTIVE: "1"
