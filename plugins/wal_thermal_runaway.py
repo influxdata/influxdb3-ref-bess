@@ -5,16 +5,14 @@ Fires on: every write batch to cell_readings.
 Side effects: writes one row to `alerts` per over-threshold cell in the batch.
 """
 
-# LineBuilder is provided by the Processing Engine runtime. We import via a try
-# so unit tests can monkeypatch a fake `LineBuilder` symbol without needing the
-# engine installed.
-try:  # pragma: no cover
-    from influxdb3_local import LineBuilder  # type: ignore
-except ImportError:  # pragma: no cover
-    LineBuilder = None  # injected by tests
+# LineBuilder is injected into this module's globals by the Processing Engine
+# runtime; do NOT import it. An earlier "try/except ImportError: LineBuilder =
+# None" fallback actively bit us — the engine injects the real LineBuilder
+# before exec'ing this file, then the except clause ran and clobbered it with
+# None. Tests attach a fake via monkeypatch.setattr(..., raising=False).
 
 
-def process_writes(influxdb3_local, table_batches, args=None):
+def process_writes(influxdb3_local, table_batches, args=None):  # noqa: F821
     threshold = float((args or {}).get("threshold", "70"))
     for batch in table_batches:
         if batch["table_name"] != "cell_readings":

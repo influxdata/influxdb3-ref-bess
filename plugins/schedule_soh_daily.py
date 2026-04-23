@@ -5,10 +5,9 @@ Runs: once daily at 00:05 UTC.
 Side effects: writes one row to `pack_rollup_1h` per pack covering the prior 24h.
 """
 
-try:  # pragma: no cover
-    from influxdb3_local import LineBuilder  # type: ignore
-except ImportError:  # pragma: no cover
-    LineBuilder = None
+# LineBuilder is injected into module globals by the Processing Engine runtime;
+# do NOT import it. Tests attach a fake via
+# `monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)`.
 
 
 ROLLUP_SQL = """

@@ -62,7 +62,7 @@ def _batch(table: str, rows: list[dict]) -> dict:
 
 def test_no_alert_below_threshold(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
     mod.process_writes(fake, [_batch("cell_readings", [
         {"site": "S1", "pack_id": "pack-0", "module_id": "mod-0", "cell_id": "cell-1",
@@ -73,7 +73,7 @@ def test_no_alert_below_threshold(monkeypatch):
 
 def test_alert_on_high_temperature(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
     mod.process_writes(fake, [_batch("cell_readings", [
         {"site": "S1", "pack_id": "pack-0", "module_id": "mod-3", "cell_id": "cell-5",
@@ -91,7 +91,7 @@ def test_alert_on_high_temperature(monkeypatch):
 
 def test_uses_default_threshold_if_missing(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
     # Default threshold is 70.
     mod.process_writes(fake, [_batch("cell_readings", [
@@ -103,7 +103,7 @@ def test_uses_default_threshold_if_missing(monkeypatch):
 
 def test_ignores_other_tables(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = RecordingInflux()
     mod.process_writes(fake, [_batch("pack_readings", [
         {"site": "S1", "pack_id": "pack-0", "current_a": 1.0, "soc": 0.5, "soh": 0.95, "time": 1}

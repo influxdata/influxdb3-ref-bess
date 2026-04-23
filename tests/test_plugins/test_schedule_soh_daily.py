@@ -53,7 +53,7 @@ class FakeInflux:
 
 def test_writes_one_rollup_row_per_pack(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = FakeInflux(query_result=[
         {"pack_id": "pack-0", "min_voltage": 3.1, "max_temperature_c": 42.0,
          "avg_current_a": 5.0, "last_soc": 0.65, "last_soh": 0.98, "sample_count": 1234},
@@ -74,7 +74,7 @@ def test_writes_one_rollup_row_per_pack(monkeypatch):
 
 def test_no_writes_when_no_rows(monkeypatch):
     mod = _load_plugin()
-    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder)
+    monkeypatch.setattr(mod, "LineBuilder", FakeLineBuilder, raising=False)
     fake = FakeInflux(query_result=[])
     mod.process_scheduled_call(fake, call_time=datetime.now(tz=timezone.utc))
     assert fake.writes == []
