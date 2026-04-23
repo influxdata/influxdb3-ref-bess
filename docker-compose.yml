@@ -19,6 +19,7 @@ services:
         --object-store file
         --data-dir /var/lib/influxdb3
         --plugin-dir /plugins
+        --virtual-env-location /var/lib/influxdb3/plugin-venv
         --admin-token-recovery-http-bind 0.0.0.0:8182
     volumes:
       - influxdb-data:/var/lib/influxdb3
