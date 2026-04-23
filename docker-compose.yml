@@ -108,9 +108,6 @@ services:
       - influxdb-data:/tokens:ro
 
   ui:
-    # Profile gated until Task 21 creates ui/Dockerfile and app.py.
-    # Once UI lands, remove `profiles: ["ui"]` so `make up` starts it.
-    profiles: ["ui"]
     build:
       context: .
       dockerfile: ui/Dockerfile
