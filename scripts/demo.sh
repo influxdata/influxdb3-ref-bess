@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# One-shot end-to-end demo of the BESS reference architecture.
+# Brings the stack up, opens a browser, fires scenarios, shows results.
+#
+# Usage:
+#   ./scripts/demo.sh             # reuse existing license volume if present
+#   ./scripts/demo.sh --fresh     # wipe first; forces re-validation email click
+#   ./scripts/demo.sh --no-browser
+#   ./scripts/demo.sh --help
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# ── args ──────────────────────────────────────────────────────────────────
+FRESH=0
+OPEN_BROWSER=1
+for arg in "$@"; do
+    case "$arg" in
+        --fresh) FRESH=1 ;;
+        --no-browser) OPEN_BROWSER=0 ;;
+        -h|--help)
+            sed -n '2,10p' "$0" | sed 's/^# //; s/^#//'
+            exit 0
+            ;;
+        *) echo "unknown arg: $arg" >&2; exit 2 ;;
+    esac
+done
+
+# ── colors ────────────────────────────────────────────────────────────────
+if [[ -t 1 ]]; then
+    BOLD=$'\033[1m'; DIM=$'\033[2m'; RESET=$'\033[0m'
+    FG_BLUE=$'\033[38;5;75m'; FG_GREEN=$'\033[38;5;42m'; FG_YELLOW=$'\033[38;5;221m'
+    FG_RED=$'\033[38;5;203m'; FG_CYAN=$'\033[38;5;80m'; FG_MAGENTA=$'\033[38;5;177m'
+    FG_GREY=$'\033[38;5;244m'
+else
+    BOLD= DIM= RESET= FG_BLUE= FG_GREEN= FG_YELLOW= FG_RED= FG_CYAN= FG_MAGENTA= FG_GREY=
+fi
+
+STEP=0
+step() {
+    STEP=$((STEP + 1))
+    echo
+    echo "${BOLD}${FG_BLUE}┌─ Step ${STEP}: $1${RESET}"
+}
+info()  { echo "${FG_GREY}│${RESET}  $*"; }
+ok()    { echo "${FG_GREEN}│  ✓${RESET} $*"; }
+warn()  { echo "${FG_YELLOW}│  ⚠${RESET}  $*"; }
+fail()  { echo "${FG_RED}│  ✗${RESET}  $*"; }
+note()  { echo "${FG_CYAN}│  ◆${RESET}  $*"; }
+cmd()   { echo "${FG_MAGENTA}│  \$${RESET} ${DIM}$*${RESET}"; }
+close_step() { echo "${FG_BLUE}└───────${RESET}"; }
+
+banner() {
+    echo
+    echo "${BOLD}${FG_CYAN}╔══════════════════════════════════════════════════════════════════╗${RESET}"
+    printf "${BOLD}${FG_CYAN}║${RESET}  ${BOLD}%-64s${RESET}${BOLD}${FG_CYAN}║${RESET}\n" "$1"
+    echo "${BOLD}${FG_CYAN}╚══════════════════════════════════════════════════════════════════╝${RESET}"
+}
+
+# ── spinner ───────────────────────────────────────────────────────────────
+spin_until() {
+    # spin_until "label" "check-cmd" timeout_s
+    local label="$1" check="$2" timeout="${3:-60}"
+    local spin=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+    local start; start=$(date +%s); local i=0
+    while true; do
+        if eval "$check" >/dev/null 2>&1; then
+            printf "\r${FG_GREY}│${RESET}  ${FG_GREEN}✓${RESET} %s %s\n" "$label" "${DIM}($(( $(date +%s) - start ))s)${RESET}"
+            return 0
+        fi
+        local elapsed=$(( $(date +%s) - start ))
+        if (( elapsed >= timeout )); then
+            printf "\r${FG_GREY}│${RESET}  ${FG_RED}✗${RESET} %s ${FG_RED}(timeout after %ds)${RESET}\n" "$label" "$timeout"
+            return 1
+        fi
+        printf "\r${FG_GREY}│${RESET}  ${FG_YELLOW}%s${RESET} %s ${DIM}(%ds)${RESET}" "${spin[i % 10]}" "$label" "$elapsed"
+        i=$((i + 1))
+        sleep 0.2
+    done
+}
+
+# ── helpers ───────────────────────────────────────────────────────────────
+open_browser() {
+    local url="$1"
+    if [[ $OPEN_BROWSER -eq 0 ]]; then return; fi
+    if command -v open >/dev/null 2>&1; then open "$url"
+    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"
+    else info "open this URL manually: $url"; fi
+}
+
+token() {
+    docker compose exec -T influxdb3 cat /var/lib/influxdb3/.bess-token-plain 2>/dev/null | tr -d '\r\n'
+}
+
+query() {
+    # query "<sql>"
+    local sql="$1"
+    docker compose exec -T -e "SQL=$sql" influxdb3 bash -c \
+        'TOKEN=$(cat /var/lib/influxdb3/.bess-token-plain); influxdb3 query --database bess --token "$TOKEN" "$SQL"' 2>&1 \
+        | grep -v "deprecated" || true
+}
+
+# ══════════════════════════════════════════════════════════════════════════
+banner "BESS Reference Architecture — One-Shot Demo"
+echo "${DIM}   InfluxDB 3 Enterprise · Python · FastAPI + HTMX · docker-compose${RESET}"
+echo
+
+# ── prereqs ───────────────────────────────────────────────────────────────
+step "Prereqs"
+if ! command -v docker >/dev/null; then fail "docker not on PATH"; exit 1; fi
+if ! docker info >/dev/null 2>&1; then fail "docker daemon not running"; exit 1; fi
+ok "Docker is running"
+close_step
+
+# ── fresh wipe (optional) ─────────────────────────────────────────────────
+if [[ $FRESH -eq 1 ]]; then
+    step "Wiping previous state (--fresh)"
+    info "dropping .env and all volumes — you'll need to click a new validation email"
+    cmd "make clean && rm -f .env"
+    make clean >/dev/null 2>&1 || true
+    rm -f .env
+    ok "Clean slate"
+    close_step
+fi
+
+# ── email / .env ──────────────────────────────────────────────────────────
+step "License setup"
+if [[ -f .env ]] && grep -q '^INFLUXDB3_ENTERPRISE_EMAIL=.\+' .env; then
+    EMAIL=$(grep '^INFLUXDB3_ENTERPRISE_EMAIL=' .env | cut -d= -f2-)
+    ok "Reusing .env: ${BOLD}$EMAIL${RESET}"
+    NEEDS_VALIDATION=0
+    if ! docker volume inspect influxdb3-ref-bess_influxdb-data >/dev/null 2>&1; then
+        NEEDS_VALIDATION=1
+    fi
+else
+    info "No .env found — InfluxDB 3 Enterprise requires email license validation."
+    printf "${FG_GREY}│${RESET}  ${BOLD}Enter email for license validation: ${RESET}"
+    read -r EMAIL
+    if [[ -z "$EMAIL" ]]; then fail "empty email, aborting"; exit 1; fi
+    [[ -f .env ]] || cp .env.example .env
+    if grep -q '^INFLUXDB3_ENTERPRISE_EMAIL=' .env; then
+        python3 - "$EMAIL" <<'PY'
+import pathlib, re, sys
+email = sys.argv[1]
+p = pathlib.Path(".env")
+p.write_text(re.sub(r'^INFLUXDB3_ENTERPRISE_EMAIL=.*$',
+                    f'INFLUXDB3_ENTERPRISE_EMAIL={email}',
+                    p.read_text(), flags=re.M))
+PY
+    else
+        echo "INFLUXDB3_ENTERPRISE_EMAIL=${EMAIL}" >> .env
+    fi
+    ok "Wrote ${BOLD}$EMAIL${RESET} to .env"
+    NEEDS_VALIDATION=1
+fi
+close_step
+
+# ── bring up ──────────────────────────────────────────────────────────────
+step "Bringing up the stack"
+cmd "docker compose up -d"
+docker compose up -d 2>&1 | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|"
+ok "Compose `up` issued"
+close_step
+
+# ── license validation (if fresh) ─────────────────────────────────────────
+if [[ $NEEDS_VALIDATION -eq 1 ]]; then
+    step "License validation"
+    note "Check your email: ${BOLD}$EMAIL${RESET}"
+    note "Click the validation link. The stack will auto-continue once verified."
+    info "Watching the server log for 'license verified'..."
+    if ! spin_until "Waiting for license verification" \
+        "docker compose logs influxdb3 2>/dev/null | grep -q 'Trial Enterprise license verified\\|valid license found'" 600; then
+        fail "License verification timed out. Check your inbox and try again."
+        exit 1
+    fi
+    close_step
+fi
+
+# ── wait for init to finish ───────────────────────────────────────────────
+step "Stack initialization"
+spin_until "influxdb3 healthy" \
+    "[ \"\$(docker compose ps --format '{{.Health}}' influxdb3 2>/dev/null)\" = 'healthy' ]" 90 \
+    || { fail "influxdb3 did not become healthy"; docker compose logs influxdb3 | tail -30; exit 1; }
+spin_until "influxdb3-init complete (DB, caches, triggers)" \
+    "docker compose logs influxdb3-init 2>/dev/null | grep -q 'initialization complete'" 60 \
+    || { fail "init did not complete"; docker compose logs influxdb3-init; exit 1; }
+spin_until "simulator writing" \
+    "docker compose logs simulator 2>/dev/null | grep -q '204 No Content'" 60 \
+    || { fail "simulator not writing"; docker compose logs simulator | tail -20; exit 1; }
+spin_until "UI serving on :8080" \
+    "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ | grep -q 200" 30 \
+    || { fail "UI not responding"; exit 1; }
+close_step
+
+# ── open browser ──────────────────────────────────────────────────────────
+step "Opening UI"
+info "UI at: ${BOLD}${FG_CYAN}http://localhost:8080${RESET}"
+open_browser "http://localhost:8080"
+ok "Browser opened (or URL printed above)"
+info "Give the dashboard 5-10 seconds to populate KPIs, charts, and the heatmap."
+close_step
+
+# ── scenario: thermal runaway ─────────────────────────────────────────────
+step "Firing scenario: thermal_runaway"
+note "This ramps cell pack-0/mod-3/cell-5 to 80°C over ~30s, then holds for 60s."
+note "The WAL trigger (wal_thermal_runaway.py) will fire on every write batch."
+note "Watch the UI — 'Recent alerts' fills, that cell in the heatmap turns red."
+info "Running the scenario (this takes ~90s; you can watch the UI while it runs)..."
+cmd "make scenario name=thermal_runaway"
+echo "${FG_GREY}│${RESET}"
+docker compose --profile scenarios run --rm -e SCENARIO=thermal_runaway scenarios 2>&1 \
+    | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|" \
+    | grep -E "ramp|hold|complete|starting" \
+    || true
+ok "Scenario complete"
+close_step
+
+# ── show alerts ───────────────────────────────────────────────────────────
+step "Alerts written by the WAL plugin"
+note "These rows were written by the Python plugin, NOT by the simulator."
+cmd "SELECT time, pack_id, severity, reason, value FROM alerts ORDER BY time DESC LIMIT 5"
+query "SELECT time, pack_id, severity, reason, value FROM alerts ORDER BY time DESC LIMIT 5" \
+    | sed "s|^|${FG_GREY}│${RESET}  |"
+close_step
+
+# ── request trigger ──────────────────────────────────────────────────────
+step "Calling the Request trigger (HTTP API backed by a Python plugin)"
+note "GET /api/v3/engine/pack_health?pack_id=pack-0"
+note "The server runs request_pack_health.py and returns JSON."
+TOK=$(token)
+cmd "curl -H 'Authorization: Bearer \$TOKEN' http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0"
+echo "${FG_GREY}│${RESET}"
+curl -s -H "Authorization: Bearer $TOK" \
+    "http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0" \
+    | python3 -m json.tool 2>/dev/null \
+    | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|"
+close_step
+
+# ── LVC ──────────────────────────────────────────────────────────────────
+step "Last Value Cache — 768 cells, sub-ms response"
+note "Read via the table-valued function last_cache('cell_readings','cell_last')."
+cmd "SELECT COUNT(*) FROM last_cache('cell_readings', 'cell_last')"
+query "SELECT COUNT(*) AS cells_in_cache FROM last_cache('cell_readings', 'cell_last')" \
+    | sed "s|^|${FG_GREY}│${RESET}  |"
+close_step
+
+# ── summary ───────────────────────────────────────────────────────────────
+echo
+echo "${BOLD}${FG_GREEN}╔══════════════════════════════════════════════════════════════════╗${RESET}"
+echo "${BOLD}${FG_GREEN}║${RESET}  ${BOLD}Demo complete.${RESET}                                                  ${BOLD}${FG_GREEN}║${RESET}"
+echo "${BOLD}${FG_GREEN}╚══════════════════════════════════════════════════════════════════╝${RESET}"
+echo
+echo "  Next things to try:"
+echo "    ${FG_MAGENTA}make scenario name=cell_drift${RESET}        # a slow-drift anomaly scenario"
+echo "    ${FG_MAGENTA}make cli${RESET}                              # shell into the DB with TOKEN + iql helper"
+echo "    ${FG_MAGENTA}make cli-example name=lvc-latest${RESET}      # curated examples in CLI_EXAMPLES.md"
+echo "    ${FG_MAGENTA}./.venv/bin/pytest tests/test_scenarios -m scenario${RESET}  # re-run scenario tests"
+echo
+echo "  ${FG_GREY}UI: ${FG_CYAN}http://localhost:8080${RESET}    ${FG_GREY}API: ${FG_CYAN}http://localhost:8181${RESET}"
+echo "  ${FG_GREY}Stop with:${RESET}  ${FG_MAGENTA}make down${RESET}  (preserves data)  ${FG_GREY}or${RESET}  ${FG_MAGENTA}make clean${RESET}  (wipes everything)"
+echo

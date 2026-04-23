@@ -2,11 +2,18 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down clean cli cli-example logs ps scenario scenario-list \
-        test test-unit test-scenarios test-smoke lint format
+.PHONY: help up down clean demo demo-fresh cli cli-example query logs ps \
+        scenario scenario-list test test-unit test-scenarios test-smoke \
+        lint format
 
 help: ## Show targets
 	@awk 'BEGIN{FS=":.*##"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[1;36m%-20s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
+
+demo: ## End-to-end scripted demo: stack up → browser → scenarios → results
+	@./scripts/demo.sh
+
+demo-fresh: ## Same as demo, but wipes state first (forces license re-validation)
+	@./scripts/demo.sh --fresh
 
 up: ## Prompt for email (if needed), write .env, then bring the stack up
 	@./scripts/setup.sh
