@@ -20,11 +20,17 @@ def run(cfg: Config) -> None:
     writer = InfluxDB3Writer(url=cfg.influx_url, token=cfg.influx_token, database=cfg.influx_db)
 
     total_signals = cfg.n_packs * 16 * 12 + cfg.n_packs + 1
-    tick_interval_s = max(1.0 / max(cfg.rate_pps / total_signals, 1.0), 0.01)
+    # Each tick emits every signal once. To hit target rate_pps, tick every
+    # (total_signals / rate_pps) seconds. Clamp minimum to 0.01s so a very
+    # high rate doesn't spin the CPU. Clamp maximum to 60s so a very low
+    # rate still feels like a live demo.
+    tick_interval_s = max(0.01, min(60.0, total_signals / max(cfg.rate_pps, 1)))
+    effective_pps = int(total_signals / tick_interval_s)
     log.info(
-        "simulator starting: %d signals, target %d pps, tick every %.3fs",
+        "simulator starting: %d signals, target %d pps, effective %d pps, tick every %.3fs",
         total_signals,
         cfg.rate_pps,
+        effective_pps,
         tick_interval_s,
     )
 
@@ -45,7 +51,7 @@ def run(cfg: Config) -> None:
             break
         for rec in site.tick(t):
             writer.write_record(rec)
-        t += int(tick_interval_s)
+        t += max(1, int(tick_interval_s))
         next_tick += tick_interval_s
         sleep_for = next_tick - time.monotonic()
         if sleep_for > 0:
