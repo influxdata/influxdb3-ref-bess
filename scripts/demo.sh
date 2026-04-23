@@ -125,19 +125,27 @@ if [[ $FRESH -eq 1 ]]; then
 fi
 
 # ── email / .env ──────────────────────────────────────────────────────────
-step "License setup"
+step "Enterprise trial license — email"
 if [[ -f .env ]] && grep -q '^INFLUXDB3_ENTERPRISE_EMAIL=.\+' .env; then
     EMAIL=$(grep '^INFLUXDB3_ENTERPRISE_EMAIL=' .env | cut -d= -f2-)
-    ok "Reusing .env: ${BOLD}$EMAIL${RESET}"
+    ok "Reusing .env: trial registered to ${BOLD}$EMAIL${RESET}"
     NEEDS_VALIDATION=0
     if ! docker volume inspect influxdb3-ref-bess_influxdb-data >/dev/null 2>&1; then
+        warn "No license-validated volume found — a new validation email will be sent"
         NEEDS_VALIDATION=1
+    else
+        info "License-validated volume present — no email click needed this run"
     fi
 else
-    info "No .env found — InfluxDB 3 Enterprise requires email license validation."
-    printf "${FG_GREY}│${RESET}  ${BOLD}Enter email for license validation: ${RESET}"
+    info "${BOLD}InfluxDB 3 Enterprise requires a trial license tied to an email address.${RESET}"
+    info "A validation link will be sent to the address you provide. You'll need to"
+    info "click it on first run (~1 minute). The resulting license is cached in a Docker"
+    info "volume; future runs skip this step unless you --fresh."
+    echo "${FG_GREY}│${RESET}"
+    printf "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}Enter email for the Enterprise trial license: ${RESET}"
     read -r EMAIL
     if [[ -z "$EMAIL" ]]; then fail "empty email, aborting"; exit 1; fi
+    if [[ "$EMAIL" != *@* ]]; then fail "that doesn't look like an email address"; exit 1; fi
     [[ -f .env ]] || cp .env.example .env
     if grep -q '^INFLUXDB3_ENTERPRISE_EMAIL=' .env; then
         python3 - "$EMAIL" <<'PY'
@@ -151,7 +159,7 @@ PY
     else
         echo "INFLUXDB3_ENTERPRISE_EMAIL=${EMAIL}" >> .env
     fi
-    ok "Wrote ${BOLD}$EMAIL${RESET} to .env"
+    ok "Registered ${BOLD}$EMAIL${RESET} — written to .env"
     NEEDS_VALIDATION=1
 fi
 close_step
@@ -165,15 +173,22 @@ close_step
 
 # ── license validation (if fresh) ─────────────────────────────────────────
 if [[ $NEEDS_VALIDATION -eq 1 ]]; then
-    step "License validation"
-    note "Check your email: ${BOLD}$EMAIL${RESET}"
-    note "Click the validation link. The stack will auto-continue once verified."
-    info "Watching the server log for 'license verified'..."
+    step "License validation — action required"
+    echo "${FG_GREY}│${RESET}"
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}┌──────────────────────────────────────────────────────────┐${RESET}"
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}│${RESET}  ${BOLD}CHECK YOUR EMAIL: ${EMAIL}${RESET}"
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}│${RESET}  ${BOLD}Click the validation link.${RESET}"
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}│${RESET}  The demo continues automatically once the license"
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}│${RESET}  is verified (up to 10 minutes)."
+    echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}└──────────────────────────────────────────────────────────┘${RESET}"
+    echo "${FG_GREY}│${RESET}"
     if ! spin_until "Waiting for license verification" \
         "docker compose logs influxdb3 2>/dev/null | grep -q 'Trial Enterprise license verified\\|valid license found'" 600; then
-        fail "License verification timed out. Check your inbox and try again."
+        fail "License verification timed out after 10 minutes."
+        fail "Check your inbox (including spam) and re-run: ./scripts/demo.sh"
         exit 1
     fi
+    ok "License verified — continuing"
     close_step
 fi
 
