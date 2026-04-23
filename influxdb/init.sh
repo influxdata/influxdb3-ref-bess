@@ -54,10 +54,12 @@ ensure_token() {
 }
 
 cli() {
-    # Invoke the CLI with host + admin token from the token file.
+    # Invoke the CLI, appending --host and --token AFTER the subcommand chain.
+    # The influxdb3 CLI rejects --host/--token at the top level; they are
+    # accepted by each subcommand individually.
     local token
     token=$(read_token_json "${TOKEN_FILE}")
-    influxdb3 --host "${INFLUX_HOST}" --token "${token}" "$@"
+    influxdb3 "$@" --host "${INFLUX_HOST}" --token "${token}"
 }
 
 ensure_database() {

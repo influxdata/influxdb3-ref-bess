@@ -34,18 +34,18 @@ ps: ## Show service status
 cli: ## Shell into influxdb3 container; TOKEN is exported and `iql <sql>` runs queries
 	@$(COMPOSE) exec influxdb3 bash -c '\
 	  export TOKEN=$$(cat /var/lib/influxdb3/.bess-token-plain); \
-	  iql() { influxdb3 --token "$$TOKEN" query --database bess "$$1"; }; \
+	  iql() { influxdb3 query --database bess --token "$$TOKEN" "$$1"; }; \
 	  export -f iql; \
 	  echo ""; \
 	  echo "  TOKEN is exported. Try:"; \
 	  echo "    iql \"SELECT COUNT(*) FROM cell_readings\""; \
-	  echo "    influxdb3 --token \$$TOKEN query --database bess \"SELECT 1\""; \
+	  echo "    influxdb3 query --database bess --token \$$TOKEN \"SELECT 1\""; \
 	  echo ""; \
 	  exec bash'
 
 query: ## One-shot query. Usage: make query sql='SELECT COUNT(*) FROM cell_readings'
 	@test -n "$(sql)" || (echo "usage: make query sql='<SQL>'"; exit 1)
-	@$(COMPOSE) exec influxdb3 bash -c 'influxdb3 --token $$(cat /var/lib/influxdb3/.bess-token-plain) query --database bess "$(sql)"'
+	@$(COMPOSE) exec influxdb3 bash -c 'influxdb3 query --database bess --token $$(cat /var/lib/influxdb3/.bess-token-plain) "$(sql)"'
 
 cli-example: ## Run a named curated CLI example. Usage: make cli-example name=list-databases
 	@test -n "$(name)" || (echo "usage: make cli-example name=<example>"; exit 1)
