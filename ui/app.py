@@ -116,10 +116,26 @@ def api_pack_health(pack_id: str) -> JSONResponse:
     return JSONResponse(r.json())
 
 
+def _to_unix_seconds(ts: Any) -> float:
+    """Coerce timestamps returned by /api/v3/query_sql to float seconds.
+
+    InfluxDB 3 returns ISO strings for date_bin() output, raw ns ints for
+    `time` columns, and occasionally already-converted values. Handle all."""
+    if isinstance(ts, (int, float)):
+        # If it looks like nanoseconds, convert.
+        return ts / 1e9 if ts > 1e14 else float(ts)
+    if isinstance(ts, str):
+        from datetime import datetime
+        return datetime.fromisoformat(ts.rstrip("Z")).timestamp()
+    return 0.0
+
+
 def _chart_partial(request: Request, chart_id: str, title: str,
                    timestamps: list, values: list) -> HTMLResponse:
+    t_seconds = [_to_unix_seconds(t) for t in timestamps]
+    v_floats = [float(v) if v is not None else None for v in values]
     return templates.TemplateResponse(request, "partials/_chart.html", {
         "chart_id": chart_id,
         "title": title,
-        "payload": json.dumps({"t": timestamps, "v": values}),
+        "payload": json.dumps({"t": t_seconds, "v": v_floats}),
     })

@@ -8,17 +8,17 @@
   <section class="grid-2">
     <div class="panel">
       <h2>Pack voltage — min cell per minute</h2>
-      <div id="chart-voltage" class="chart"
-           hx-get="/partials/chart/voltage" hx-trigger="load, every {{ poll_chart_ms }}ms"
-           hx-swap="none">
-      </div>
+      <div id="chart-voltage" class="chart"></div>
+      <span style="display:none"
+            hx-get="/partials/chart/voltage"
+            hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
     </div>
     <div class="panel">
       <h2>Pack temperature — max cell per minute</h2>
-      <div id="chart-temp" class="chart"
-           hx-get="/partials/chart/temperature" hx-trigger="load, every {{ poll_chart_ms }}ms"
-           hx-swap="none">
-      </div>
+      <div id="chart-temp" class="chart"></div>
+      <span style="display:none"
+            hx-get="/partials/chart/temperature"
+            hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
     </div>
     <div class="panel">
       <h2>Cell heatmap (latest)</h2>
