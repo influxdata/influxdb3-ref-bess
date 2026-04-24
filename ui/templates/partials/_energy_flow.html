@@ -1,0 +1,94 @@
+{#- Energy-flow schematic: GRID - INVERTER - 4 PACKS.
+    Classes toggle based on mode; animated flow dots indicate direction.
+    `s` is site_state, `packs` is per_pack_summary. -#}
+{%- set active = s.mode in ('charging', 'discharging') -%}
+{%- set flow_class = 'active-cyan' if s.mode == 'charging' else ('active-phosphor' if s.mode == 'discharging' else '') -%}
+{%- set dot_class  = 'cyan'        if s.mode == 'charging' else ('phosphor'        if s.mode == 'discharging' else '') -%}
+{%- set reverse = s.mode == 'discharging' -%}
+
+<div class="panel flow-panel" id="flow-inner">
+  <div class="panel-head">
+    ENERGY FLOW &middot; SCHEMATIC
+    <span class="tag">[ LIVE &middot; {{ s.mode | upper }} ]</span>
+  </div>
+
+  <svg class="flow-svg" viewBox="0 0 1000 200" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+
+    {#- GRID node -#}
+    <g class="flow-node grid" transform="translate(30, 75)">
+      <rect width="130" height="50" rx="2"></rect>
+      <text class="label" x="65" y="26" text-anchor="middle">GRID</text>
+      <text class="sub"   x="65" y="42" text-anchor="middle">MV INTERTIE</text>
+    </g>
+
+    {#- INVERTER node -#}
+    <g class="flow-node inverter" transform="translate(390, 65)">
+      <rect width="160" height="70" rx="2"></rect>
+      <text class="label" x="80" y="30" text-anchor="middle">INVERTER</text>
+      <text class="sub"   x="80" y="48" text-anchor="middle">{{ '%+.1f' | format(s.power_kw) }} kW &middot; AC/DC</text>
+      <text class="sub"   x="80" y="62" text-anchor="middle">PCS-01</text>
+    </g>
+
+    {#- PACKS: 4 stacked right side -#}
+    {%- set pack_y = [20, 70, 120, 170] -%}
+    {%- for p in packs[:4] -%}
+      {%- set y = pack_y[loop.index0] -%}
+      <g class="flow-node pack{% if p.state == 'crit' %} alarm{% endif %}" transform="translate(790, {{ y - 14 }})">
+        <rect width="170" height="30" rx="2"></rect>
+        <text class="label" x="12" y="20" style="font-size: 11px; letter-spacing: 0.12em;">{{ p.pack_id | upper }}</text>
+        <text class="sub" x="160" y="20" text-anchor="end">
+          {{ '%.0f' | format(p.soc * 100) }}%
+          &middot;
+          {{ '%+.1f' | format(p.power_kw) }}kW
+        </text>
+      </g>
+    {%- endfor -%}
+
+    {#- Edge: GRID → INVERTER -#}
+    <path id="edge-grid"
+          class="flow-edge {{ flow_class }}"
+          d="M 160 100 L 390 100" />
+    <text class="flow-edge-label {% if active %}hot{% endif %}"
+          x="275" y="92" text-anchor="middle">{{ '%+.1f' | format(s.power_kw) }} kW</text>
+
+    {#- Edges: INVERTER → PACKs -#}
+    {%- for p in packs[:4] -%}
+      {%- set y = pack_y[loop.index0] -%}
+      <path id="edge-p{{ loop.index0 }}"
+            class="flow-edge {{ flow_class }}"
+            d="M 550 100 C 670 100, 670 {{ y }}, 790 {{ y }}" />
+    {%- endfor -%}
+
+    {#- Animated flow dots -#}
+    {%- if active -%}
+      <circle class="flow-dot {{ dot_class }}" r="3.2">
+        {%- if reverse %}
+        <animateMotion dur="1.8s" repeatCount="indefinite"
+                       keyPoints="1;0" keyTimes="0;1">
+          <mpath href="#edge-grid"/>
+        </animateMotion>
+        {%- else %}
+        <animateMotion dur="1.8s" repeatCount="indefinite">
+          <mpath href="#edge-grid"/>
+        </animateMotion>
+        {%- endif %}
+      </circle>
+
+      {%- for p in packs[:4] -%}
+      <circle class="flow-dot {{ dot_class }}" r="3.2">
+        {%- if reverse %}
+        <animateMotion dur="2.2s" begin="{{ loop.index0 * 0.4 }}s" repeatCount="indefinite"
+                       keyPoints="1;0" keyTimes="0;1">
+          <mpath href="#edge-p{{ loop.index0 }}"/>
+        </animateMotion>
+        {%- else %}
+        <animateMotion dur="2.2s" begin="{{ loop.index0 * 0.4 }}s" repeatCount="indefinite">
+          <mpath href="#edge-p{{ loop.index0 }}"/>
+        </animateMotion>
+        {%- endif %}
+      </circle>
+      {%- endfor -%}
+    {%- endif -%}
+
+  </svg>
+</div>

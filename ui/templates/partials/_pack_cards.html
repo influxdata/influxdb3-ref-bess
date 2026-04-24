@@ -1,0 +1,56 @@
+{#- Per-pack status cards. `packs` = list from Queries.per_pack_summary().
+    Each card: pack ID + alert LED, SoC ring, 3 metrics (power, max T, min V),
+    SoH bar. -#}
+{%- set CIRC = 175.929 -%}  {# 2π·28 — must match r=28 below #}
+{%- set ring_letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] -%}
+
+{% for p in packs %}
+  {%- set hot_class = 'crit' if p.max_t > 70 else ('hot' if p.max_t > 50 else ('ok' if p.max_t < 40 else '')) -%}
+  {%- set low_class = 'crit' if p.min_v < 3.0 else ('warn' if p.min_v < 3.3 else 'ok') -%}
+  {%- set soc_class = 'crit' if p.soc < 0.2  else ('warn' if p.soc < 0.3 else 'ok') -%}
+  {%- set offset = CIRC * (1 - p.soc) -%}
+
+  <div class="pack-card {{ p.state }}">
+    <div class="pack-head">
+      <span class="led {{ p.state }}"></span>
+      <span class="pack-id">{{ p.pack_id | upper }}</span>
+      <span class="pack-role">RACK-{{ ring_letters[loop.index0] }} &middot; 192 CELLS</span>
+    </div>
+
+    <div class="soc-ring" aria-label="State of charge">
+      <svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+        <circle class="track" cx="36" cy="36" r="28"></circle>
+        <circle class="arc"   cx="36" cy="36" r="28"
+                stroke-dasharray="{{ CIRC }}"
+                stroke-dashoffset="{{ '%.2f' | format(offset) }}"></circle>
+      </svg>
+      <div class="ring-label">
+        <div class="num tab-nums">{{ '%.0f' | format(p.soc * 100) }}<span style="font-size:10px;color:var(--text-dim);">%</span></div>
+        <div class="txt">SoC</div>
+      </div>
+    </div>
+
+    <div class="pack-metrics">
+      <div class="pack-metric {% if p.current_a > 0 %}cold{% elif p.current_a < 0 %}ok{% endif %}">
+        <span class="lbl">PACK kW</span>
+        <span class="val tab-nums">{{ '%+.1f' | format(p.power_kw) }}</span>
+      </div>
+      <div class="pack-metric {{ hot_class }}">
+        <span class="lbl">MAX °C</span>
+        <span class="val tab-nums">{{ '%.1f' | format(p.max_t) }}</span>
+      </div>
+      <div class="pack-metric {{ low_class }}">
+        <span class="lbl">MIN V</span>
+        <span class="val tab-nums">{{ '%.2f' | format(p.min_v) }}</span>
+      </div>
+    </div>
+
+    <div class="soh-bar">
+      <span>SoH</span>
+      <div class="bar"><div class="fill" style="width: {{ '%.1f' | format(p.soh * 100) }}%;"></div></div>
+      <span class="pct tab-nums">{{ '%.1f' | format(p.soh * 100) }}%</span>
+    </div>
+  </div>
+{% else %}
+  <div class="panel"><div style="color:var(--text-faint);font-family:var(--font-mono);text-align:center;padding:20px;">NO PACK DATA</div></div>
+{% endfor %}

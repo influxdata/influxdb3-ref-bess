@@ -1,0 +1,53 @@
+{#- Site state banner: mode LED + word, net kW, alarm counts.
+    `s` is the dict returned by Queries.site_state(). -#}
+{%- set mode_word = {
+  'charging':    'CHARGING',
+  'discharging': 'DISCHARGING',
+  'idle':        'IDLE',
+  'alarm':       'ALARM',
+}.get(s.mode, s.mode|upper) -%}
+{%- set arrow = {
+  'charging':    '&#x25BC;',
+  'discharging': '&#x25B2;',
+  'idle':        '&#x2022;',
+  'alarm':       '&#x25CF;',
+}.get(s.mode, '&#x25CF;') -%}
+{%- set caption = {
+  'charging':    'GRID &rarr; BATTERY',
+  'discharging': 'BATTERY &rarr; GRID',
+  'idle':        'AT REST',
+  'alarm':       'OPERATOR ATTENTION REQUIRED',
+}.get(s.mode, '') -%}
+
+<div class="site-state" data-mode="{{ s.mode }}" id="site-state-inner">
+  <div class="state-label">
+    <span class="big-led"></span>
+    <div>
+      <div class="state-word">{{ mode_word }}</div>
+      <div class="state-meta">
+        SITE-01 &nbsp;&middot;&nbsp;
+        {{ s.n_packs }} PACKS ONLINE
+      </div>
+    </div>
+  </div>
+
+  <div class="net-power">
+    <div>
+      <span class="arrow">{{ arrow | safe }}</span>
+      <span class="big-num tab-nums" id="site-power-num">{{ '%.1f' | format(s.power_kw | abs) }}</span>
+      <span class="unit">kW</span>
+    </div>
+    <div class="caption">{{ caption | safe }}</div>
+  </div>
+
+  <div class="right-meta">
+    <div class="row">
+      <span>PACK CURRENT AVG</span>
+      <span class="val">{{ '%.1f' | format(s.avg_current_a) }} A</span>
+    </div>
+    <div class="row alarms">
+      <span>ALARMS</span>
+      <span class="val">{{ s.critical_count }} CRIT / {{ s.warn_count }} WARN</span>
+    </div>
+  </div>
+</div>

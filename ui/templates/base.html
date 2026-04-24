@@ -3,20 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}BESS — InfluxDB 3 Enterprise Reference{% endblock %}</title>
+  <title>{% block title %}BESS // CONTROL ROOM — InfluxDB 3 Enterprise{% endblock %}</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500&display=swap">
+
   <link rel="stylesheet" href="/static/uplot.min.css">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/uplot.min.js" defer></script>
 </head>
 <body>
-  <header>
-    <h1>BESS — InfluxDB 3 Enterprise Reference Architecture</h1>
-    <div class="sub">Battery Energy Storage Systems · <a href="https://github.com/influxdata/influxdb3-ref-bess">source</a></div>
+  <header class="console-header">
+    <div class="brand">
+      <div class="mark">BESS //&nbsp;CONTROL ROOM</div>
+      <div class="sub">BATTERY ENERGY STORAGE SYSTEM &middot; SITE-01 &middot; INFLUXDB 3 ENTERPRISE</div>
+    </div>
+    <div class="header-meta">
+      <span class="pill online">
+        <span class="led"></span>
+        <span class="val">TELEMETRY ONLINE</span>
+      </span>
+      <span class="pill">
+        <span>UTC</span>
+        <span class="val" id="site-clock">--:--:--</span>
+      </span>
+      <a class="pill" href="https://github.com/influxdata/influxdb3-ref-bess" style="color: inherit;" target="_blank" rel="noreferrer">
+        <span>SOURCE</span>
+      </a>
+    </div>
   </header>
-  <main>
+
+  <main class="console-main">
     {% block content %}{% endblock %}
   </main>
+
+  <footer class="status-strip">
+    <span class="item"><span class="led ok"></span><span>INFLUXDB 3 ENTERPRISE</span></span>
+    <span class="item">WAL TRIG <span class="val">thermal_runaway</span></span>
+    <span class="item">SCHEDULE TRIG <span class="val">soh_daily</span></span>
+    <span class="item">REQUEST TRIG <span class="val">pack_health</span></span>
+    <span class="item">LVC <span class="val">cell_last · 768 rows</span></span>
+    <span class="legal">REFERENCE ARCHITECTURE &middot; APACHE 2.0</span>
+  </footer>
+
+  <div id="hm-tooltip"></div>
+
   <script src="/static/app.js" defer></script>
 </body>
 </html>

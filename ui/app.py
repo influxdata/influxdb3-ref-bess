@@ -69,6 +69,7 @@ def overview(request: Request) -> HTMLResponse:
         {
             "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
             "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
+            "poll_state_ms": int(os.environ.get("UI_POLL_STATE_MS", "1000")),
         },
     )
 
@@ -76,7 +77,35 @@ def overview(request: Request) -> HTMLResponse:
 @app.get("/partials/kpi", response_class=HTMLResponse)
 def partial_kpi(request: Request) -> HTMLResponse:
     kpi = _queries.kpi_summary()
-    return templates.TemplateResponse(request, "partials/_kpi_row.html", {"kpi": kpi})
+    sparks = _queries.kpi_sparklines()
+    return templates.TemplateResponse(
+        request,
+        "partials/_kpi_row.html",
+        {"kpi": kpi, "sparks": sparks},
+    )
+
+
+@app.get("/partials/site_state", response_class=HTMLResponse)
+def partial_site_state(request: Request) -> HTMLResponse:
+    state = _queries.site_state()
+    return templates.TemplateResponse(request, "partials/_site_state.html", {"s": state})
+
+
+@app.get("/partials/pack_cards", response_class=HTMLResponse)
+def partial_pack_cards(request: Request) -> HTMLResponse:
+    packs = _queries.per_pack_summary()
+    return templates.TemplateResponse(request, "partials/_pack_cards.html", {"packs": packs})
+
+
+@app.get("/partials/energy_flow", response_class=HTMLResponse)
+def partial_energy_flow(request: Request) -> HTMLResponse:
+    state = _queries.site_state()
+    packs = _queries.per_pack_summary()
+    return templates.TemplateResponse(
+        request,
+        "partials/_energy_flow.html",
+        {"s": state, "packs": packs},
+    )
 
 
 @app.get("/partials/chart/voltage", response_class=HTMLResponse)
@@ -88,6 +117,7 @@ def partial_chart_voltage(request: Request) -> HTMLResponse:
         "pack-0 min cell V",
         [r["t"] for r in rows],
         [r["min_v"] for r in rows],
+        stroke="#39ff88",
     )
 
 
@@ -100,13 +130,35 @@ def partial_chart_temperature(request: Request) -> HTMLResponse:
         "pack-0 max cell °C",
         [r["t"] for r in rows],
         [r["max_t"] for r in rows],
+        stroke="#ffbb33",
+    )
+
+
+@app.get("/partials/chart/inverter", response_class=HTMLResponse)
+def partial_chart_inverter(request: Request) -> HTMLResponse:
+    rows = _queries.inverter_power(window="30m")
+    return _chart_partial(
+        request,
+        "chart-inverter",
+        "inverter kW · 30m",
+        [r["t"] for r in rows],
+        [r["p"] for r in rows],
+        stroke="#40d0ff",
     )
 
 
 @app.get("/partials/heatmap", response_class=HTMLResponse)
-def partial_heatmap(request: Request) -> HTMLResponse:
-    rows = _queries.cell_heatmap_latest()
-    return templates.TemplateResponse(request, "partials/_heatmap.html", {"cells": rows})
+def partial_heatmap(request: Request, pack_id: str = "pack-0") -> HTMLResponse:
+    try:
+        validate_pack_id(pack_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    rows = _queries.cell_heatmap_latest(pack_id=pack_id)
+    return templates.TemplateResponse(
+        request,
+        "partials/_heatmap.html",
+        {"cells": rows, "pack_id": pack_id},
+    )
 
 
 @app.get("/partials/alerts", response_class=HTMLResponse)
@@ -147,7 +199,12 @@ def _to_unix_seconds(ts: Any) -> float:
 
 
 def _chart_partial(
-    request: Request, chart_id: str, title: str, timestamps: list, values: list
+    request: Request,
+    chart_id: str,
+    title: str,
+    timestamps: list,
+    values: list,
+    stroke: str = "#39ff88",
 ) -> HTMLResponse:
     t_seconds = [_to_unix_seconds(t) for t in timestamps]
     v_floats = [float(v) if v is not None else None for v in values]
@@ -157,6 +214,7 @@ def _chart_partial(
         {
             "chart_id": chart_id,
             "title": title,
-            "payload": json.dumps({"t": t_seconds, "v": v_floats}),
+            "stroke": stroke,
+            "payload": json.dumps({"t": t_seconds, "v": v_floats, "stroke": stroke}),
         },
     )

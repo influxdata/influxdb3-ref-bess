@@ -4,8 +4,9 @@ Reference architecture: **InfluxDB 3 Enterprise for Battery Energy Storage Syste
 
 Runnable in two minutes with `docker compose`. Demonstrates the Processing
 Engine (WAL + Schedule + Request triggers), Last Value Cache, Distinct Value
-Cache, and a custom FastAPI + HTMX + uPlot dashboard over simulated BESS
-telemetry (4 packs × 192 cells).
+Cache, and a custom FastAPI + HTMX + uPlot control-room dashboard (site-state
+banner, pack status cards, animated energy-flow schematic, pack-tabbed cell
+heatmap, event log) over simulated BESS telemetry (4 packs × 192 cells).
 
 ```mermaid
 flowchart LR
@@ -43,7 +44,7 @@ flowchart LR
 | `simulator/` | Python simulator producing pack/cell/inverter telemetry. |
 | `simulator/scenarios/` | Curated event injectors: `thermal_runaway`, `cell_drift`. |
 | `plugins/` | Three Processing Engine plugins: WAL (`wal_thermal_runaway`), Schedule (`schedule_soh_daily`), Request (`request_pack_health`). |
-| `ui/` | FastAPI + HTMX + uPlot dashboard — KPIs, charts, heatmap, alerts, Request-trigger panel. |
+| `ui/` | FastAPI + HTMX + uPlot control-room dashboard — site-state banner, KPI strip with sparklines, energy-flow schematic, pack cards, charts, pack-tabbed cell heatmap, event log, Request-trigger diagnostics. |
 | `influxdb/init.sh` | Idempotent: creates DB, caches, triggers on first boot. |
 | `tests/` | Plugin unit tests + smoke test. |
 | `ARCHITECTURE.md` | Schema decisions, scaling notes, all the gotchas. |

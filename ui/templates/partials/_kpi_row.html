@@ -1,10 +1,56 @@
-<div class="kpi"><div class="label">Avg SoC</div>
-  <div class="value">{{ '%.1f'|format((kpi.avg_soc or 0) * 100) }}%</div></div>
-<div class="kpi"><div class="label">Avg SoH</div>
-  <div class="value">{{ '%.1f'|format((kpi.avg_soh or 0) * 100) }}%</div></div>
-<div class="kpi"><div class="label">Inverter kW</div>
-  <div class="value">{{ '%.1f'|format(kpi.total_power_kw or 0) }}</div></div>
-<div class="kpi"><div class="label">Packs</div>
-  <div class="value">{{ kpi.pack_count or 0 }}</div></div>
-<div class="kpi"><div class="label">Alerts (1h)</div>
-  <div class="value">{{ kpi.alerts_1h or 0 }}</div></div>
+{#- KPI tiles with inline SVG sparklines.
+    `kpi` = Queries.kpi_summary(); `sparks` = Queries.kpi_sparklines(). -#}
+{%- macro sparkline(series, width=120, height=22, pad=2) -%}
+  {%- if series and series|length > 1 -%}
+    {%- set mn = series | min -%}
+    {%- set mx = series | max -%}
+    {%- set rng = (mx - mn) if mx != mn else 1.0 -%}
+    {%- set step = (width - pad * 2) / (series | length - 1) -%}
+    <svg class="trend" viewBox="0 0 {{ width }} {{ height }}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="
+        {%- for v in series -%}
+          {%- set x = pad + step * loop.index0 -%}
+          {%- set y = (height - pad) - ((v - mn) / rng) * (height - pad * 2) -%}
+          {% if loop.first %}M{% else %}L{% endif %} {{ '%.1f' | format(x) }},{{ '%.1f' | format(y) }}
+        {%- endfor -%}
+      "></path>
+    </svg>
+  {%- else -%}
+    <svg class="trend" viewBox="0 0 {{ width }} {{ height }}" xmlns="http://www.w3.org/2000/svg"><path d=""></path></svg>
+  {%- endif -%}
+{%- endmacro -%}
+
+{%- set hottest = kpi.hottest or 0 -%}
+{%- set lowest_v = kpi.lowest_v or 0 -%}
+{%- set temp_class = 'crit' if hottest > 70 else ('warn' if hottest > 50 else 'ok') -%}
+{%- set alerts_class = 'crit' if (kpi.alerts_1h or 0) > 5 else ('warn' if (kpi.alerts_1h or 0) > 0 else '') -%}
+
+<div class="kpi ok">
+  <div class="label"><span class="led ok"></span>AVG SoC</div>
+  <div class="value tab-nums">{{ '%.1f' | format((kpi.avg_soc or 0) * 100) }}<span class="unit">%</span></div>
+  {{ sparkline(sparks.soc) }}
+</div>
+
+<div class="kpi ok">
+  <div class="label"><span class="led ok"></span>AVG SoH</div>
+  <div class="value tab-nums">{{ '%.1f' | format((kpi.avg_soh or 0) * 100) }}<span class="unit">%</span></div>
+  {{ sparkline(sparks.soc) }}
+</div>
+
+<div class="kpi">
+  <div class="label"><span class="led info"></span>INVERTER</div>
+  <div class="value tab-nums">{{ '%.1f' | format(kpi.total_power_kw or 0) }}<span class="unit">kW</span></div>
+  {{ sparkline(sparks.power) }}
+</div>
+
+<div class="kpi {{ temp_class }}">
+  <div class="label"><span class="led {{ temp_class }}"></span>HOTTEST CELL</div>
+  <div class="value tab-nums">{{ '%.1f' | format(hottest) }}<span class="unit">&deg;C</span></div>
+  {{ sparkline(sparks.hottest) }}
+</div>
+
+<div class="kpi {{ alerts_class }}">
+  <div class="label"><span class="led {{ alerts_class or 'ok' }}"></span>ALARMS 1H</div>
+  <div class="value tab-nums">{{ kpi.alerts_1h or 0 }}</div>
+  {{ sparkline(sparks.alerts) }}
+</div>

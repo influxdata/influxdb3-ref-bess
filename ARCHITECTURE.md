@@ -136,10 +136,33 @@ payload in a script-tag inside a hidden sibling span; a small `app.js`
 listens for `htmx:afterSwap` and feeds uPlot. Chart canvas containers are
 never swapped, so uPlot's canvas survives re-polls.
 
-The "Pack health" panel calls `/api/pack_health` on the UI backend, which
-proxies to the Processing Engine's Request trigger endpoint. This is the
-"build apps on top of the Processing Engine" story — the same endpoint is
-callable via `curl` (see `CLI_EXAMPLES.md` § `pack-health-api`).
+### Layout and partials
+
+The dashboard is a control-room-style console. Each region is driven by an
+HTMX partial so poll cadences can differ (1s for state, 2s for KPIs/pack
+cards/alerts, 5s for charts/heatmap):
+
+| Region | Partial route | Query | Why |
+|--------|---------------|-------|-----|
+| Site-state banner (CHARGING / DISCHARGING / IDLE / ALARM) | `/partials/site_state` | `site_state()` | One-glance "what is the site doing, and is it OK?" — mode is derived from avg pack current, with critical alerts overriding to ALARM. |
+| KPI strip with 15-min SVG sparklines | `/partials/kpi` | `kpi_summary()` + `kpi_sparklines()` | Context beats a single number; trend tells the operator up/down/flat at a glance. |
+| Energy-flow schematic (GRID ⇄ INVERTER ⇄ 4 PACKS) with animated flow dots | `/partials/energy_flow` | `site_state()` + `per_pack_summary()` | Direction of power is a first-class signal in BESS — animate it. |
+| Per-pack status cards (SoC ring, SoH bar, pack kW, max °C, min V, alert state) | `/partials/pack_cards` | `per_pack_summary()` | The pack is the BESS operator's unit of attention. |
+| Inverter power / pack-0 voltage / pack-0 temperature charts | `/partials/chart/{inverter,voltage,temperature}` | `inverter_power()`, `pack_min_cell_voltage()`, `pack_max_cell_temperature()` | Live traces at different cadences (30s vs 1m bins). |
+| Pack-tabbed cell heatmap (192 cells = 16 modules × 12 cells, cool-to-hot gradient) | `/partials/heatmap?pack_id=` | `cell_heatmap_latest(pack_id=)` | One pack at a time is legible — 768 cells flat is noise. Backed by the LVC. |
+| Event log | `/partials/alerts` | `recent_alerts()` | Audit of anomalies caught by the WAL trigger. |
+| Request-trigger diagnostics | `/api/pack_health` (browser → UI → Processing Engine) | direct proxy | "Build apps on top of the Processing Engine" story. |
+
+Client-side glue (`ui/static/app.js`) covers three things beyond uPlot: a
+heatmap hover tooltip (reads `data-*` attributes the server rendered), a
+pack-tab selector that fires a `pack-change` body event and lets HTMX's
+`hx-vals='js:{pack_id: bess.currentPack()}'` re-fetch the heatmap, and a UTC
+header clock.
+
+The Request-trigger diagnostics panel calls `/api/pack_health` on the UI
+backend, which proxies to the Processing Engine's Request trigger endpoint.
+The same endpoint is callable via `curl` (see `CLI_EXAMPLES.md` §
+`pack-health-api`).
 
 ### TemplateResponse signature (Starlette ≥ 0.35)
 

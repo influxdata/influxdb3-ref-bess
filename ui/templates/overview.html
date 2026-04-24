@@ -1,41 +1,124 @@
 {% extends "base.html" %}
 {% block content %}
+
+  {# -- 1. Site-state banner (1 Hz polling) -- #}
+  <section id="site-state"
+           hx-get="/partials/site_state"
+           hx-trigger="load, every {{ poll_state_ms }}ms"
+           hx-swap="innerHTML">
+    <div class="site-state" data-mode="idle"><div class="state-label"><span class="big-led"></span><div><div class="state-word">&middot; &middot; &middot;</div><div class="state-meta">INITIALIZING</div></div></div><div class="net-power"><div class="big-num tab-nums">0.0</div></div><div></div></div>
+  </section>
+
+  {# -- 2. KPI strip -- #}
   <section class="kpi-row" id="kpi-row"
-           hx-get="/partials/kpi" hx-trigger="load, every {{ poll_kpi_ms }}ms">
-    <div class="kpi"><div class="label">Loading…</div></div>
+           hx-get="/partials/kpi"
+           hx-trigger="load, every {{ poll_kpi_ms }}ms">
+    <div class="kpi"><div class="label">LOADING&hellip;</div></div>
   </section>
 
-  <section class="grid-2">
-    <div class="panel">
-      <h2>Pack voltage — min cell per minute</h2>
-      <div id="chart-voltage" class="chart"></div>
-      <span style="display:none"
-            hx-get="/partials/chart/voltage"
-            hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
+  {# -- 3. Energy-flow schematic -- #}
+  <section id="energy-flow"
+           hx-get="/partials/energy_flow"
+           hx-trigger="load, every {{ poll_chart_ms }}ms"
+           hx-swap="innerHTML">
+    <div class="panel flow-panel"><div class="panel-head">ENERGY FLOW &middot; SCHEMATIC</div><div style="height:180px;color:var(--text-faint);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);letter-spacing:0.2em;">// INITIALIZING //</div></div>
+  </section>
+
+  {# -- 4. Pack cards  |  Charts -- #}
+  <section class="main-split">
+    <div class="pack-stack" id="pack-cards"
+         hx-get="/partials/pack_cards"
+         hx-trigger="load, every {{ poll_kpi_ms }}ms">
+      <div class="panel"><div class="panel-head">PACK STATUS</div><div style="color:var(--text-faint);font-family:var(--font-mono);text-align:center;padding:24px;letter-spacing:0.2em;">// LOADING //</div></div>
     </div>
-    <div class="panel">
-      <h2>Pack temperature — max cell per minute</h2>
-      <div id="chart-temp" class="chart"></div>
-      <span style="display:none"
-            hx-get="/partials/chart/temperature"
-            hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
-    </div>
-    <div class="panel">
-      <h2>Cell heatmap (latest)</h2>
-      <div id="heatmap" hx-get="/partials/heatmap" hx-trigger="load, every {{ poll_chart_ms }}ms"></div>
-    </div>
-    <div class="panel">
-      <h2>Recent alerts</h2>
-      <div id="alerts" hx-get="/partials/alerts" hx-trigger="load, every {{ poll_kpi_ms }}ms"></div>
+
+    <div class="right-column">
+      <div class="panel">
+        <div class="panel-head">
+          INVERTER POWER
+          <span class="tag">[ 30 MIN &middot; 30s BIN ]</span>
+        </div>
+        <div id="chart-inverter" class="chart chart-wrap"></div>
+        <span style="display:none"
+              hx-get="/partials/chart/inverter"
+              hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          PACK-0 &middot; MIN CELL VOLTAGE
+          <span class="tag">[ 15 MIN &middot; 1 MIN BIN ]</span>
+        </div>
+        <div id="chart-voltage" class="chart chart-wrap"></div>
+        <span style="display:none"
+              hx-get="/partials/chart/voltage"
+              hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          PACK-0 &middot; MAX CELL TEMPERATURE
+          <span class="tag">[ 15 MIN &middot; 1 MIN BIN ]</span>
+        </div>
+        <div id="chart-temp" class="chart chart-wrap"></div>
+        <span style="display:none"
+              hx-get="/partials/chart/temperature"
+              hx-trigger="load, every {{ poll_chart_ms }}ms"></span>
+      </div>
     </div>
   </section>
 
+  {# -- 5. Cell heatmap w/ pack tabs -- #}
+  <section class="panel heatmap-panel" id="heatmap-panel">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-pack="pack-0" onclick="window.bess.selectPack('pack-0')">[ PACK-0 ]</button>
+      <button class="tab"        data-pack="pack-1" onclick="window.bess.selectPack('pack-1')">[ PACK-1 ]</button>
+      <button class="tab"        data-pack="pack-2" onclick="window.bess.selectPack('pack-2')">[ PACK-2 ]</button>
+      <button class="tab"        data-pack="pack-3" onclick="window.bess.selectPack('pack-3')">[ PACK-3 ]</button>
+      <div class="heatmap-scale">
+        <span>25&deg;C</span>
+        <span class="gradient"></span>
+        <span>75&deg;C</span>
+      </div>
+    </div>
+    <div class="panel-head" style="border:none;padding:0;margin:0 0 10px;">
+      CELL HEATMAP &middot; LAST VALUE CACHE <span class="tag">[ SUB-MS LOOKUP ]</span>
+    </div>
+    <div id="heatmap"
+         hx-get="/partials/heatmap"
+         hx-trigger="load, every {{ poll_chart_ms }}ms, pack-change from:body"
+         hx-vals='js:{pack_id: window.bess.currentPack()}'>
+      <div style="padding:24px;color:var(--text-faint);font-family:var(--font-mono);text-align:center;letter-spacing:0.2em;">// LOADING //</div>
+    </div>
+  </section>
+
+  {# -- 6. Alerts log -- #}
   <section class="panel">
-    <h2>Pack health — via Request trigger (Processing Engine endpoint)</h2>
-    <p>
-      Pack ID: <input id="pack-health-input" value="pack-0" />
-      <button onclick="window.bess.callPackHealth(document.getElementById('pack-health-input').value)">Query</button>
-    </p>
-    <pre id="pack-health-output" style="background: #0d1117; padding: 10px; border-radius: 4px; overflow: auto;"></pre>
+    <div class="panel-head">
+      EVENT LOG &middot; PROCESSING-ENGINE ALERTS
+      <span class="tag">[ WAL TRIGGER &middot; wal_thermal_runaway ]</span>
+    </div>
+    <div id="alerts"
+         hx-get="/partials/alerts"
+         hx-trigger="load, every {{ poll_kpi_ms }}ms">
+      <div style="padding:16px;color:var(--text-faint);font-family:var(--font-mono);letter-spacing:0.2em;">// INITIALIZING //</div>
+    </div>
   </section>
+
+  {# -- 7. Request-trigger diagnostics -- #}
+  <section class="panel diagnostics-panel">
+    <div class="panel-head">
+      REQUEST TRIGGER &middot; DIAGNOSTICS
+      <span class="endpoint">POST <code>/api/v3/engine/pack_health</code></span>
+    </div>
+    <div class="controls">
+      <label for="pack-health-input">PACK_ID</label>
+      <input id="pack-health-input" type="text" value="pack-0" spellcheck="false" />
+      <button onclick="window.bess.callPackHealth(document.getElementById('pack-health-input').value)">
+        &rtrif; EXECUTE
+      </button>
+    </div>
+    <pre id="pack-health-output">&gt; awaiting request&hellip;</pre>
+  </section>
+
 {% endblock %}

@@ -1,16 +1,27 @@
+{#- Alert log. `alerts` is the list returned by Queries.recent_alerts(). -#}
 <table class="alerts">
-  <thead><tr><th>Time</th><th>Severity</th><th>Pack</th><th>Reason</th><th>Value</th></tr></thead>
+  <thead>
+    <tr>
+      <th style="width: 12px"></th>
+      <th>SEV</th>
+      <th>TIME</th>
+      <th>PACK</th>
+      <th>REASON</th>
+      <th style="text-align:right">VALUE</th>
+    </tr>
+  </thead>
   <tbody>
   {% for a in alerts %}
-    <tr>
-      <td>{{ a.time }}</td>
-      <td class="severity-{{ a.severity or 'warn' }}">{{ a.severity or '-' }}</td>
-      <td>{{ a.pack_id or '-' }}</td>
+    <tr class="severity-{{ a.severity or 'warn' }}">
+      <td class="sev-col"><div class="bar"></div></td>
+      <td>{{ (a.severity or '-') | upper }}</td>
+      <td class="time-cell">{{ a.time | string | replace('T', ' ') | truncate(19, True, '') }}</td>
+      <td class="pack-cell">{{ (a.pack_id or '-') | upper }}</td>
       <td>{{ a.reason or '-' }}</td>
-      <td>{{ '%.1f'|format(a.value or 0) }}</td>
+      <td style="text-align:right" class="tab-nums">{{ '%.2f' | format(a.value or 0) }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" style="color:#8b949e">No alerts in window.</td></tr>
+    <tr><td class="empty" colspan="6">// NO ALERTS IN WINDOW //</td></tr>
   {% endfor %}
   </tbody>
 </table>

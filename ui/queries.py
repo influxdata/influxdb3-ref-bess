@@ -50,18 +50,202 @@ class Queries:
             database=self._db,
         )
         inverter_rows = self._client.query(
-            "SELECT SUM(power_kw) AS total_power_kw "
-            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '1 minute'",
+            "SELECT AVG(power_kw) AS total_power_kw "
+            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
             database=self._db,
         )
         alert_rows = self._client.query(
             "SELECT COUNT(*) AS alert_count_1h FROM alerts WHERE time >= NOW() - INTERVAL '1 hour'",
             database=self._db,
         )
+        cell_temp_rows = self._client.query(
+            "SELECT MAX(temperature_c) AS hottest, MIN(voltage) AS lowest_v "
+            "FROM last_cache('cell_readings', 'cell_last')",
+            database=self._db,
+        )
         p = pack_rows[0] if pack_rows else {"avg_soc": None, "avg_soh": None, "pack_count": 0}
         inv = inverter_rows[0] if inverter_rows else {"total_power_kw": None}
         a = alert_rows[0] if alert_rows else {"alert_count_1h": 0}
-        return {**p, **inv, "alerts_1h": a["alert_count_1h"]}
+        c = cell_temp_rows[0] if cell_temp_rows else {"hottest": None, "lowest_v": None}
+        return {**p, **inv, **c, "alerts_1h": a["alert_count_1h"]}
+
+    def kpi_sparklines(self) -> dict[str, list[float]]:
+        """15-minute trend series for KPI tiles, binned by minute.
+
+        Returns {soc: [...], power: [...], hottest: [...], alerts: [...]}.
+        Used by: /partials/kpi_row (inline SVG sparklines).
+        Why: context beats a single number — even a 10-point sparkline tells
+        the operator "trending up / down / flat" at a glance.
+        """
+        pack = self._client.query(
+            "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(soc) AS v "
+            "FROM pack_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
+            "GROUP BY 1 ORDER BY 1",
+            database=self._db,
+        )
+        inv = self._client.query(
+            "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(power_kw) AS v "
+            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
+            "GROUP BY 1 ORDER BY 1",
+            database=self._db,
+        )
+        hot = self._client.query(
+            "SELECT date_bin(INTERVAL '1 minute', time) AS t, MAX(temperature_c) AS v "
+            "FROM cell_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
+            "GROUP BY 1 ORDER BY 1",
+            database=self._db,
+        )
+        alerts = self._client.query(
+            "SELECT date_bin(INTERVAL '1 minute', time) AS t, COUNT(*) AS v "
+            "FROM alerts WHERE time >= NOW() - INTERVAL '15 minutes' "
+            "GROUP BY 1 ORDER BY 1",
+            database=self._db,
+        )
+
+        def _series(rows: list[dict[str, Any]]) -> list[float]:
+            return [float(r["v"]) if r.get("v") is not None else 0.0 for r in rows]
+
+        return {
+            "soc": _series(pack),
+            "power": _series(inv),
+            "hottest": _series(hot),
+            "alerts": _series(alerts),
+        }
+
+    # ------------------------------------------------------------- Site state
+
+    def site_state(self) -> dict[str, Any]:
+        """Current site mode (CHARGING / DISCHARGING / IDLE / ALARM).
+
+        Used by: /partials/site_state + /partials/energy_flow.
+        Why: the operator's most important at-a-glance question — "what is
+        the site doing right now, and is it OK?"
+
+        Mode logic:
+          - avg(pack_readings.current_a) over 30s determines direction
+            (+ = charging cells, - = discharging)
+          - critical alerts in the last 5 minutes override mode to ALARM
+          - |current| below a dead-band is IDLE
+        """
+        cur_rows = self._client.query(
+            "SELECT AVG(current_a) AS avg_cur, SUM(current_a) AS sum_cur, "
+            "COUNT(DISTINCT pack_id) AS n_packs "
+            "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
+            database=self._db,
+        )
+        inv_rows = self._client.query(
+            "SELECT AVG(power_kw) AS power_kw "
+            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
+            database=self._db,
+        )
+        alert_rows = self._client.query(
+            "SELECT severity, COUNT(*) AS n FROM alerts "
+            "WHERE time >= NOW() - INTERVAL '5 minutes' GROUP BY severity",
+            database=self._db,
+        )
+        cur = cur_rows[0] if cur_rows else {"avg_cur": 0.0, "sum_cur": 0.0, "n_packs": 0}
+        inv = inv_rows[0] if inv_rows else {"power_kw": 0.0}
+        avg_cur = float(cur.get("avg_cur") or 0.0)
+        sum_cur = float(cur.get("sum_cur") or 0.0)
+        n_packs = int(cur.get("n_packs") or 0)
+        power_kw = float(inv.get("power_kw") or 0.0)
+        sev_counts = {r["severity"]: int(r["n"]) for r in alert_rows}
+        crit_count = sev_counts.get("critical", 0)
+        warn_count = sev_counts.get("warn", 0)
+
+        dead_band = 5.0  # amps
+        if crit_count > 0:
+            mode = "alarm"
+        elif abs(avg_cur) < dead_band:
+            mode = "idle"
+        elif avg_cur > 0:
+            mode = "charging"
+        else:
+            mode = "discharging"
+
+        return {
+            "mode": mode,
+            "avg_current_a": avg_cur,
+            "sum_current_a": sum_cur,
+            "power_kw": power_kw,
+            "n_packs": n_packs,
+            "critical_count": crit_count,
+            "warn_count": warn_count,
+        }
+
+    # ------------------------------------------------------------- Per pack
+
+    def per_pack_summary(self) -> list[dict[str, Any]]:
+        """One row per pack: SoC, SoH, current, max cell temp, min cell voltage,
+        alert-state flag. Used by: /partials/pack_cards + /partials/energy_flow.
+
+        Why: the pack card is the BESS operator's unit of attention — every
+        abnormal cell ultimately belongs to a pack. A card-per-pack lets the
+        operator see at a glance which of their 4 (or 40) packs is the outlier.
+
+        Joins three sources in Python:
+          - pack_readings (30s window avg) → SoC/SoH/current
+          - last_cache('cell_readings')   → per-pack max temp, min voltage
+          - alerts (15 min)               → per-pack alert counts
+        """
+        pack_rows = self._client.query(
+            "SELECT pack_id, AVG(soc) AS soc, AVG(soh) AS soh, AVG(current_a) AS current_a "
+            "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds' "
+            "GROUP BY pack_id ORDER BY pack_id",
+            database=self._db,
+        )
+        cell_rows = self._client.query(
+            "SELECT pack_id, MAX(temperature_c) AS max_t, MIN(voltage) AS min_v "
+            "FROM last_cache('cell_readings', 'cell_last') GROUP BY pack_id ORDER BY pack_id",
+            database=self._db,
+        )
+        alert_rows = self._client.query(
+            "SELECT pack_id, severity, COUNT(*) AS n FROM alerts "
+            "WHERE time >= NOW() - INTERVAL '15 minutes' GROUP BY pack_id, severity",
+            database=self._db,
+        )
+
+        cell_by_pack = {r["pack_id"]: r for r in cell_rows}
+        alerts_by_pack: dict[str, dict[str, int]] = {}
+        for r in alert_rows:
+            alerts_by_pack.setdefault(r["pack_id"], {})[r["severity"]] = int(r["n"])
+
+        results: list[dict[str, Any]] = []
+        for p in pack_rows:
+            pid = p["pack_id"]
+            cell = cell_by_pack.get(pid, {})
+            alerts = alerts_by_pack.get(pid, {})
+            crit = alerts.get("critical", 0)
+            warn = alerts.get("warn", 0)
+
+            if crit > 0:
+                state = "crit"
+            elif warn > 0:
+                state = "warn"
+            else:
+                state = "ok"
+
+            max_t = float(cell.get("max_t") or 0.0)
+            min_v = float(cell.get("min_v") or 0.0)
+            current_a = float(p.get("current_a") or 0.0)
+            # Rough pack power: current × 192 cells × ~3.7V nominal ÷ 1000 (kW).
+            est_power_kw = current_a * 192 * 3.7 / 1000.0
+
+            results.append(
+                {
+                    "pack_id": pid,
+                    "soc": float(p.get("soc") or 0.0),
+                    "soh": float(p.get("soh") or 0.0),
+                    "current_a": current_a,
+                    "power_kw": est_power_kw,
+                    "max_t": max_t,
+                    "min_v": min_v,
+                    "state": state,
+                    "crit": crit,
+                    "warn": warn,
+                }
+            )
+        return results
 
     # ------------------------------------------------------------- Time series
 
@@ -111,23 +295,27 @@ class Queries:
 
     # ------------------------------------------------------------------ Heatmap
 
-    def cell_heatmap_latest(self) -> list[dict[str, Any]]:
-        """Latest voltage and temperature per cell across all packs.
+    def cell_heatmap_latest(self, pack_id: str | None = None) -> list[dict[str, Any]]:
+        """Latest voltage and temperature per cell, optionally filtered to one pack.
 
-        Used by: /partials/heatmap.
+        Used by: /partials/heatmap (with optional ?pack_id=pack-N).
         Why: instant visual spot-check for any hot/low cell — the "at a glance"
         view every BESS operator wants. Backed by the Last Value Cache
         (`cell_last`) for sub-ms response regardless of historical table size.
         Returns exactly one row per (site, pack_id, module_id, cell_id) tuple
-        — 768 cells at default scale.
+        — 192 cells per pack × 4 packs = 768 at default scale.
 
         Note on syntax: `last_cache(<table>, <cache_name>)` is a table-valued
         function. Arguments MUST be single-quoted strings. `cache_name` is
         omittable if the table has only one LVC.
         """
+        where = ""
+        if pack_id is not None:
+            pid = validate_pack_id(pack_id)
+            where = f"WHERE pack_id = '{pid}'"
         sql = (
             "SELECT pack_id, module_id, cell_id, voltage, temperature_c "
-            "FROM last_cache('cell_readings', 'cell_last') "
+            f"FROM last_cache('cell_readings', 'cell_last') {where} "
             "ORDER BY pack_id, module_id, cell_id"
         )
         return self._client.query(sql, database=self._db)

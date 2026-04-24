@@ -1,13 +1,29 @@
-{# cells is a flat list ordered by pack/module/cell. Grid wraps by CSS. #}
-<div class="heatmap" style="grid-template-columns: repeat(24, 1fr);">
+{#- Per-pack cell heatmap — 16 modules × 12 cells = 192 cells.
+    Temperature-driven color with cool-to-hot gradient matching the site palette.
+    `cells` is filtered to one `pack_id`. -#}
+<div class="heatmap" data-pack="{{ pack_id }}"
+     style="grid-template-columns: repeat(16, 1fr); max-width: 640px;">
   {% for c in cells %}
     {%- set t = c.temperature_c or 0 -%}
-    {%- if t > 70 -%}{% set color = '#f85149' %}
-    {%- elif t > 50 -%}{% set color = '#d29922' %}
-    {%- elif t > 35 -%}{% set color = '#e3b341' %}
-    {%- else -%}{% set color = '#3fb950' %}
+    {%- if t >= 70 -%}{% set color = '#ff3e4d' %}{% set cls = 'crit' %}
+    {%- elif t >= 55 -%}{% set color = '#ff8033' %}{% set cls = 'hot2' %}
+    {%- elif t >= 45 -%}{% set color = '#ffbb33' %}{% set cls = 'hot1' %}
+    {%- elif t >= 35 -%}{% set color = '#39ff88' %}{% set cls = 'warm' %}
+    {%- elif t >= 25 -%}{% set color = '#34c374' %}{% set cls = 'nom' %}
+    {%- else -%}{% set color = '#40d0ff' %}{% set cls = 'cool' %}
     {%- endif %}
-    <div class="cell" title="{{ c.pack_id }}/{{ c.module_id }}/{{ c.cell_id }} — {{ '%.1f'|format(t) }}°C / {{ '%.2f'|format(c.voltage or 0) }}V"
+    <div class="cell cell-{{ cls }}"
+         data-pack="{{ c.pack_id }}"
+         data-module="{{ c.module_id }}"
+         data-cell="{{ c.cell_id }}"
+         data-t="{{ '%.1f' | format(t) }}"
+         data-v="{{ '%.3f' | format(c.voltage or 0) }}"
          style="background: {{ color }};"></div>
+  {% else %}
+    <div style="grid-column: 1 / -1; padding: 24px; color: var(--text-faint); font-family: var(--font-mono); letter-spacing: 0.2em; text-align: center;">// NO CELL DATA //</div>
   {% endfor %}
+</div>
+<div class="heatmap-caption">
+  <span>{{ pack_id | upper }} &middot; 16 MODULES &times; 12 CELLS</span>
+  <span>{{ cells | length }} CELLS &middot; LVC HIT</span>
 </div>
