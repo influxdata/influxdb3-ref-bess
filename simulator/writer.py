@@ -60,9 +60,9 @@ class InfluxDB3Writer:
         url: str,
         token: str,
         database: str,
-        batch_size: int = 5000,
+        batch_size: int = 10000,
         flush_interval_s: float = 2.0,
-        concurrency: int = 4,
+        concurrency: int = 8,
     ) -> None:
         self._url = url.rstrip("/")
         self._params = {
