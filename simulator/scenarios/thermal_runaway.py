@@ -7,6 +7,7 @@ main simulator loop. Takes ~30s.
 from __future__ import annotations
 
 import logging
+import os
 import time
 
 from simulator.signals import CellReading
@@ -20,9 +21,9 @@ PACK = "pack-0"
 MODULE = "mod-3"
 CELL = "cell-5"
 START_TEMP_C = 28.0
-RISE_RATE_C_PER_S = 2.0
+RISE_RATE_C_PER_S = float(os.environ.get("SCENARIO_RISE_RATE_C_PER_S", "5.0"))
 HOLD_TEMP_C = 80.0
-HOLD_DURATION_S = 60
+HOLD_DURATION_S = int(os.environ.get("SCENARIO_HOLD_S", "15"))
 TICK_INTERVAL_S = 1.0
 
 
@@ -83,6 +84,7 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     run()
     return 0
 

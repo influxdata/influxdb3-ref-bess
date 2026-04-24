@@ -168,7 +168,7 @@ close_step
 step "Bringing up the stack"
 cmd "docker compose up -d"
 docker compose up -d 2>&1 | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|"
-ok "Compose `up` issued"
+ok "Compose up issued"
 close_step
 
 # ── license validation (if fresh) ─────────────────────────────────────────
@@ -196,13 +196,15 @@ fi
 step "Stack initialization"
 spin_until "influxdb3 accepting HTTP (any response)" \
     "curl -s --max-time 2 -o /dev/null http://localhost:8181/health" 90 \
-    || { fail "influxdb3 HTTP not responding"; docker logs --tail 30 bess-influxdb3; exit 1; }
+    || { fail "influxdb3 HTTP not responding"; docker logs --tail 30 bess-influxdb3 2>&1; exit 1; }
+# NOTE: docker logs writes to stderr for non-TTY containers. Use 2>&1 (not
+# 2>/dev/null) or the downstream grep sees nothing and waits forever.
 spin_until "influxdb3-init complete (DB, caches, triggers)" \
-    "docker logs --tail 50 bess-influxdb3-init 2>/dev/null | grep -q 'initialization complete'" 60 \
-    || { fail "init did not complete"; docker logs bess-influxdb3-init; exit 1; }
+    "docker logs --tail 50 bess-influxdb3-init 2>&1 | grep -q 'initialization complete'" 60 \
+    || { fail "init did not complete"; docker logs bess-influxdb3-init 2>&1; exit 1; }
 spin_until "simulator writing line protocol" \
-    "docker logs --tail 20 bess-simulator 2>/dev/null | grep -qE 'simulator starting|wrote [0-9]+ lines'" 60 \
-    || { fail "simulator not writing"; docker logs --tail 30 bess-simulator; exit 1; }
+    "docker logs --tail 20 bess-simulator 2>&1 | grep -qE 'simulator starting|wrote [0-9]+ lines'" 60 \
+    || { fail "simulator not writing"; docker logs --tail 30 bess-simulator 2>&1; exit 1; }
 spin_until "UI serving on :8080" \
     "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ | grep -q 200" 30 \
     || { fail "UI not responding"; exit 1; }
@@ -218,17 +220,20 @@ close_step
 
 # ── scenario: thermal runaway ─────────────────────────────────────────────
 step "Firing scenario: thermal_runaway"
-note "This ramps cell pack-0/mod-3/cell-5 to 80°C over ~30s, then holds for 60s."
-note "The WAL trigger (wal_thermal_runaway.py) will fire on every write batch."
-note "Watch the UI — 'Recent alerts' fills, that cell in the heatmap turns red."
-info "Running the scenario (this takes ~90s; you can watch the UI while it runs)..."
-cmd "make scenario name=thermal_runaway"
+note "Ramps cell pack-0/mod-3/cell-5 to 80°C, holds briefly."
+note "The WAL trigger (wal_thermal_runaway.py) fires on every write batch."
+note "Watch the UI — 'Recent alerts' fills and the heatmap cell turns red."
+info "Running the scenario (~25s). You can watch the UI while it runs."
+cmd "SCENARIO_HOLD_S=15 make scenario name=thermal_runaway"
 echo "${FG_GREY}│${RESET}"
-docker compose --profile scenarios run --rm -e SCENARIO=thermal_runaway scenarios 2>&1 \
-    | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|" \
-    | grep -E "ramp|hold|complete|starting" \
+docker compose --profile scenarios run --rm \
+    -e SCENARIO=thermal_runaway -e SCENARIO_HOLD_S=15 scenarios 2>&1 \
+    | grep --line-buffered -E "ramp|hold|complete|starting" \
+    | sed -u "s|^|${FG_GREY}│${RESET}  ${DIM}|; s|\$|${RESET}|" \
     || true
 ok "Scenario complete"
+info "Giving the Processing Engine a moment to flush alert rows..."
+sleep 3
 close_step
 
 # ── show alerts ───────────────────────────────────────────────────────────

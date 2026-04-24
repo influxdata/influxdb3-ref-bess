@@ -140,9 +140,16 @@ services:
       INFLUX_URL: http://influxdb3:8181
       INFLUX_DB: bess
       INFLUX_TOKEN_FILE: /tokens/.bess-operator-token
+      # SCENARIO is read at compose-parse time from the invoking shell
+      # (e.g. `SCENARIO=foo make scenario`) AND can also be overridden at
+      # runtime via `docker compose run -e SCENARIO=foo`.
+      SCENARIO: ${SCENARIO:-}
     volumes:
       - influxdb-data:/tokens:ro
-    entrypoint: ["sh", "-c", "python -m simulator.scenarios.${SCENARIO:-}"]
+    # $$SCENARIO (double-dollar) escapes compose substitution so the shell
+    # inside the container evaluates it against the runtime environment —
+    # works whether SCENARIO arrived via the environment: section or -e.
+    entrypoint: ["sh", "-c", "test -n \"$$SCENARIO\" || { echo 'SCENARIO env var not set' >&2; exit 2; }; exec python -m simulator.scenarios.$$SCENARIO"]
     restart: "no"
 
 volumes:
