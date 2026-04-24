@@ -50,8 +50,46 @@ flowchart LR
 | `SCENARIOS.md` | Curated scenarios explained. |
 | `CLI_EXAMPLES.md` | Curated `influxdb3` CLI commands. |
 | `FOR_MAINTAINERS.md` | CI license-volume refresh notes. |
+| `scripts/demo.sh` | Scripted end-to-end walk-through (see `make demo`). |
 
-## Five-minute quickstart
+## The fastest path — `make demo`
+
+Runs the whole story as one colored, sectioned terminal walk-through: prereq
+check, email prompt (first run only), stack up, browser opens to the UI,
+fires the `thermal_runaway` scenario, queries the alerts the WAL plugin
+wrote, calls the HTTP Request trigger, reads the Last Value Cache.
+
+```bash
+make demo          # reuse an already-validated license volume (~30s total)
+make demo-fresh    # wipe state first — prompts for email and waits for click
+```
+
+What you see at each step:
+
+| # | Step | What happens |
+|---|------|--------------|
+| 1 | Prereqs | Verifies Docker is running. |
+| 2 | Trial license — email | Reuses `.env` if present, otherwise prompts for an email address. |
+| 3 | Bring up the stack | Runs `docker compose up -d`; all 6 services start in dependency order. |
+| 4 | License validation | (Fresh only.) Blocks until you click the validation link in your email; waits up to 10 min. |
+| 5 | Stack initialization | Four spinners: HTTP responding, `influxdb3-init` complete, simulator writing, UI serving. |
+| 6 | Open UI | Auto-opens `http://localhost:8080` (use `--no-browser` to skip). |
+| 7 | Fire `thermal_runaway` | Runs the scenario (~25s) and streams ramp/hold progress inline. |
+| 8 | Show alerts | Queries the `alerts` table (written by the WAL plugin) and prints the five most recent rows. |
+| 9 | Call the Request trigger | `curl`s the Processing Engine HTTP endpoint `/api/v3/engine/pack_health` and pretty-prints the JSON. |
+| 10 | LVC count | Queries the Last Value Cache — 768 rows, sub-ms. |
+
+Flags:
+- `--fresh` — `make clean && rm .env` first; forces full validation flow.
+- `--no-browser` — skip auto-opening the browser (useful over SSH / in CI).
+- `--help` — prints usage.
+
+The script exits non-zero on any failure and dumps the failing container's
+tail so you can debug.
+
+## Manual quickstart
+
+If you want to drive each step yourself instead of `make demo`:
 
 ```bash
 make up
@@ -78,6 +116,8 @@ Stop and wipe data (re-validate next time): `make clean`
 
 | Target | Purpose |
 |--------|---------|
+| `make demo` | Scripted end-to-end walk-through (see "The fastest path" above). |
+| `make demo-fresh` | Same as `demo` but wipes state first, forcing re-validation. |
 | `make up` | Prompt for license email, write `.env`, start the full stack. |
 | `make down` | Stop services, keep data volume. |
 | `make clean` | Stop + drop data volume (license must be re-validated). |
@@ -88,7 +128,7 @@ Stop and wipe data (re-validate next time): `make clean`
 | `make query sql='<SQL>'` | One-shot query with the operator token. |
 | `make scenario name=<foo>` | Run a scenario (e.g. `thermal_runaway`). |
 | `make scenario-list` | List available scenarios. |
-| `make test` | Run unit tests. |
+| `make test` / `make test-unit` / `make test-scenarios` | Unit / scenario tests. |
 | `make lint` / `make format` | ruff. |
 
 ## Requirements
