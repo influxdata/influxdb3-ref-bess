@@ -75,11 +75,20 @@ banner() {
 # ── spinner ───────────────────────────────────────────────────────────────
 spin_until() {
     # spin_until "label" "check-cmd" timeout_s
+    #
+    # The check-cmd may include pipes (e.g. `docker logs … | grep -q …`).
+    # `grep -q` exits as soon as it finds a match, which sends SIGPIPE to
+    # the upstream command. Under `set -o pipefail` (set globally above)
+    # the pipeline's exit code becomes 141 (SIGPIPE) — and the if below
+    # treats that as "no match", so the spinner loops forever even though
+    # the grep DID find what we were looking for. Run the check in a
+    # subshell with pipefail disabled so SIGPIPE on the upstream command
+    # doesn't fail the pipeline.
     local label="$1" check="$2" timeout="${3:-60}"
     local spin=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
     local start; start=$(date +%s); local i=0
     while true; do
-        if eval "$check" >/dev/null 2>&1; then
+        if (set +o pipefail; eval "$check") >/dev/null 2>&1; then
             printf "\r${FG_GREY}│${RESET}  ${FG_GREEN}✓${RESET} %s %s\n" "$label" "${DIM}($(( $(date +%s) - start ))s)${RESET}"
             return 0
         fi
