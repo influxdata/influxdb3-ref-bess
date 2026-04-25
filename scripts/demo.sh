@@ -37,9 +37,10 @@ if [[ -t 1 ]]; then
     BOLD=$'\033[1m'; DIM=$'\033[2m'; RESET=$'\033[0m'
     FG_BLUE=$'\033[38;5;75m'; FG_GREEN=$'\033[38;5;42m'; FG_YELLOW=$'\033[38;5;221m'
     FG_RED=$'\033[38;5;203m'; FG_CYAN=$'\033[38;5;80m'; FG_MAGENTA=$'\033[38;5;177m'
-    FG_GREY=$'\033[38;5;244m'
+    FG_GREY=$'\033[38;5;244m'   # borders, structure
+    FG_TEXT=$'\033[38;5;252m'   # narrative/prose, lighter for readability
 else
-    BOLD= DIM= RESET= FG_BLUE= FG_GREEN= FG_YELLOW= FG_RED= FG_CYAN= FG_MAGENTA= FG_GREY=
+    BOLD= DIM= RESET= FG_BLUE= FG_GREEN= FG_YELLOW= FG_RED= FG_CYAN= FG_MAGENTA= FG_GREY= FG_TEXT=
 fi
 
 STEP=0
@@ -114,7 +115,7 @@ echo
 # ── intro / talk-track ────────────────────────────────────────────────────
 echo "${BOLD}What this demo shows${RESET}"
 echo
-echo "  ${FG_GREY}A complete reference architecture for using InfluxDB 3 Enterprise to"
+echo "  ${FG_TEXT}A complete reference architecture for using InfluxDB 3 Enterprise to"
 echo "  monitor a Battery Energy Storage System: 4 packs × 192 cells = 768 cells,"
 echo "  ~2,000 telemetry points/sec, with anomaly detection and an HTTP API"
 echo "  served by Python plugins running INSIDE the database.${RESET}"
@@ -122,37 +123,37 @@ echo
 echo "${BOLD}What's about to happen${RESET}"
 echo
 echo "  ${FG_CYAN}1.${RESET} ${BOLD}Bring up the stack${RESET} — a 6-service docker-compose:"
-echo "       ${DIM}token-bootstrap → influxdb3 → init (db/caches/triggers) →"
+echo "       ${FG_TEXT}token-bootstrap → influxdb3 → init (db/caches/triggers) →"
 echo "       simulator → ui → scenarios (on-demand)${RESET}"
 echo
 echo "  ${FG_CYAN}2.${RESET} ${BOLD}Open the control-room UI${RESET} in your browser."
-echo "       ${DIM}Site-state banner, KPI strip with sparklines, energy-flow"
+echo "       ${FG_TEXT}Site-state banner, KPI strip with sparklines, energy-flow"
 echo "       schematic, per-pack cards, three time-series charts, cell heatmap"
 echo "       backed by the Last Value Cache, event log, request-trigger panel.${RESET}"
 echo
 echo "  ${FG_CYAN}3.${RESET} ${BOLD}Inject a thermal-runaway scenario${RESET} (~25s)."
-echo "       ${DIM}One cell ramps to 80°C and holds. The Processing Engine's WAL"
+echo "       ${FG_TEXT}One cell ramps to 80°C and holds. The Processing Engine's WAL"
 echo "       trigger (a Python plugin) fires on every write batch, detects"
 echo "       temperature > 70°C, and writes alert rows.${RESET}"
 echo
 echo "  ${FG_CYAN}4.${RESET} ${BOLD}Query those alerts via SQL${RESET} — proof the plugin ran."
 echo
 echo "  ${FG_CYAN}5.${RESET} ${BOLD}Call a Processing Engine HTTP endpoint${RESET}:"
-echo "       ${DIM}GET /api/v3/engine/pack_health → JSON, served from"
+echo "       ${FG_TEXT}GET /api/v3/engine/pack_health → JSON, served from"
 echo "       request_pack_health.py running inside influxdb3.${RESET}"
 echo
 echo "  ${FG_CYAN}6.${RESET} ${BOLD}Read the Last Value Cache${RESET} — 768 cells, sub-ms."
 echo
-echo "${DIM}Notable Enterprise features on the stage:"
+echo "${FG_TEXT}Notable Enterprise features on the stage:"
 echo "  • Processing Engine (WAL + Schedule + Request triggers, all Python)"
 echo "  • Last Value Cache + Distinct Value Cache (table-valued functions)"
 echo "  • Offline admin token bootstrap pattern${RESET}"
 echo
 if [[ $PAUSE -eq 1 ]]; then
-    echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${DIM}(Ctrl-C to abort)${RESET}"
+    echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${FG_TEXT}(Ctrl-C to abort)${RESET}"
     read -r _
 else
-    echo "${DIM}--no-pause set; starting immediately.${RESET}"
+    echo "${FG_TEXT}--no-pause set; starting immediately.${RESET}"
 fi
 echo
 
