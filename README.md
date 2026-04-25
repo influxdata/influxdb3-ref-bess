@@ -2,11 +2,63 @@
 
 Reference architecture: **InfluxDB 3 Enterprise for Battery Energy Storage Systems**.
 
-Runnable in two minutes with `docker compose`. Demonstrates the Processing
-Engine (WAL + Schedule + Request triggers), Last Value Cache, Distinct Value
-Cache, and a custom FastAPI + HTMX + uPlot control-room dashboard (site-state
-banner, pack status cards, animated energy-flow schematic, pack-tabbed cell
-heatmap, event log) over simulated BESS telemetry (4 packs × 192 cells).
+Runnable in two minutes with `docker compose`. Generates simulated telemetry
+for 4 battery packs × 192 cells (~2,000 points/sec), runs anomaly detection
+and an HTTP API as Python plugins **inside the database**, and ships a
+control-room dashboard (site-state banner, pack status cards, animated
+energy-flow schematic, pack-tabbed cell heatmap, event log) — all built on
+the InfluxDB 3 Enterprise feature set.
+
+## Headline Enterprise features on display
+
+> What you'll actually see when you run `make demo`.
+
+### ⬢ Processing Engine — Python plugins running INSIDE the database
+
+Three trigger types, each in its own short Python file under [`plugins/`](plugins/):
+
+| Trigger | File | Fires on | What it does |
+|---------|------|----------|--------------|
+| **WAL** | [`wal_thermal_runaway.py`](plugins/wal_thermal_runaway.py) | every write to `cell_readings` | Inspects each batch; if any cell > 70 °C, writes a row to the `alerts` table. |
+| **Schedule** | [`schedule_soh_daily.py`](plugins/schedule_soh_daily.py) | cron `0 5 0 * * *` (daily 00:05 UTC) | Aggregates the prior 24h into `pack_rollup_1h`. |
+| **Request** | [`request_pack_health.py`](plugins/request_pack_health.py) | `GET /api/v3/engine/pack_health` | Serves JSON: latest pack state + most recent alert. No app server, no middleware. |
+
+The thermal-runaway scenario in the demo proves the WAL trigger is real: alert rows you query at the end were written by the plugin, not the simulator.
+
+### ⬢ Last Value Cache + Distinct Value Cache — table-valued SQL functions
+
+Sub-millisecond per-cell lookups regardless of how much history exists:
+
+```sql
+SELECT pack_id, module_id, cell_id, voltage, temperature_c
+FROM last_cache('cell_readings', 'cell_last')   -- exactly 768 rows
+ORDER BY pack_id, module_id, cell_id;
+
+SELECT cell_id FROM distinct_cache('cell_readings', 'cell_id_distinct');
+```
+
+The UI's heatmap polls the LVC every 5 seconds; that's how it stays cheap as the underlying table grows.
+
+### ⬢ Offline admin token bootstrap
+
+A production-ready pattern for getting an admin token into a fresh Enterprise server with **no manual setup**:
+
+1. A one-shot `token-bootstrap` container generates the offline admin token: `influxdb3 create token --admin --offline --output-file /var/lib/influxdb3/.bess-operator-token`.
+2. The main `influxdb3` server starts with `--admin-token-file <that-file>` — adopting it as the admin.
+3. The init container and downstream services (simulator, UI) read the same file from a shared volume.
+
+See [`docker-compose.yml`](docker-compose.yml) and [`ARCHITECTURE.md` § 6](ARCHITECTURE.md) for the full flow. (The recovery endpoint at `:8182` only **regenerates** existing admin tokens — it can't bootstrap one. This pattern can.)
+
+## Architecture — who does what
+
+Four moving pieces. Knowing which is which makes the rest of this repo (and the demo narration) much easier to follow:
+
+| Actor | Container / process | Role |
+|-------|---------------------|------|
+| **`[script]`** | your terminal | Orchestrates `docker compose`; runs CLI/curl commands during `make demo`. |
+| **`[ui]`** | `bess-ui` (FastAPI+HTMX) | Browser at `localhost:8080` polls FastAPI partials every 1–5s; FastAPI runs SQL against InfluxDB 3 and renders Jinja2 fragments. |
+| **`[sim]`** | `bess-simulator` (Python) | Continuously writes line protocol — 768 cells, 4 packs, 1 inverter — at the configured rate. |
+| **`[db]`** | `bess-influxdb3` (InfluxDB 3 Enterprise) | The database AND the runtime for the Python plugins. The Processing Engine triggers fire here, in-process. |
 
 ```mermaid
 flowchart LR
@@ -56,32 +108,33 @@ flowchart LR
 ## The fastest path — `make demo`
 
 Runs the whole story as one colored, sectioned terminal walk-through. **Opens
-with a printed overview of what the demo is about and what each phase will
-do, then waits on a keypress** so you can talk through the architecture
-before the stack starts and the browser steals focus. After the keypress:
-prereq check, email prompt (first run only), stack up, browser opens to the
-UI, fires the `thermal_runaway` scenario, queries the alerts the WAL plugin
-wrote, calls the HTTP Request trigger, reads the Last Value Cache.
+with a printed overview** — the same headline-features and actor breakdown
+as above — **then waits on a keypress** so you can talk through the
+architecture before the stack starts and the browser steals focus. After the
+keypress: prereq check, email prompt (first run only), stack up, browser
+opens to the UI, fires the `thermal_runaway` scenario, queries the alerts
+the WAL plugin wrote, calls the HTTP Request trigger, reads the Last Value
+Cache.
 
 ```bash
 make demo          # reuse an already-validated license volume (~30s after keypress)
 make demo-fresh    # wipe state first — prompts for email and waits for click
 ```
 
-What you see at each step:
+What you see at each step. The `[script]`/`[ui]`/`[sim]`/`[db]` columns map to the actor table above:
 
-| # | Step | What happens |
-|---|------|--------------|
-| 1 | Prereqs | Verifies Docker is running. |
-| 2 | Trial license — email | Reuses `.env` if present, otherwise prompts for an email address. |
-| 3 | Bring up the stack | Runs `docker compose up -d`; all 6 services start in dependency order. |
-| 4 | License validation | (Fresh only.) Blocks until you click the validation link in your email; waits up to 10 min. |
-| 5 | Stack initialization | Four spinners: HTTP responding, `influxdb3-init` complete, simulator writing, UI serving. |
-| 6 | Open UI | Auto-opens `http://localhost:8080` (use `--no-browser` to skip). |
-| 7 | Fire `thermal_runaway` | Runs the scenario (~25s) and streams ramp/hold progress inline. |
-| 8 | Show alerts | Queries the `alerts` table (written by the WAL plugin) and prints the five most recent rows. |
-| 9 | Call the Request trigger | `curl`s the Processing Engine HTTP endpoint `/api/v3/engine/pack_health` and pretty-prints the JSON. |
-| 10 | LVC count | Queries the Last Value Cache — 768 rows, sub-ms. |
+| # | Actors | Step | What happens |
+|---|--------|------|--------------|
+| 1 | `[script]` | Prereqs | Verifies Docker is running. |
+| 2 | `[script]` | Trial license — email | Reuses `.env` if present, otherwise prompts for an email address. |
+| 3 | `[script]` → all | Bring up the stack | `docker compose up -d`; 6 services start in dependency order. |
+| 4 | `[db]` | License validation | (Fresh only.) Blocks until you click the validation link; waits up to 10 min. |
+| 5 | `[script]` → all | Stack initialization | Four spinners: HTTP responding, init complete, simulator writing, UI serving. |
+| 6 | `[script]` → `[ui]` | Open UI | Auto-opens `http://localhost:8080`. From here on the browser polls FastAPI in `bess-ui` every 1–5s, independent of the script. |
+| 7 | `[script]` → `[sim]` → `[db]` | Fire `thermal_runaway` | Runs a one-shot scenario container that writes 80 °C cell readings; the **WAL trigger inside `[db]`** writes alert rows. |
+| 8 | `[script]` → `[db]` | Show alerts | `influxdb3 query` — prints the 5 rows the **plugin** wrote, not the simulator. |
+| 9 | `[script]` → `[db]` | Call the Request trigger | `curl /api/v3/engine/pack_health` — JSON served from `request_pack_health.py` running inside `[db]`. |
+| 10 | `[script]` → `[db]` | LVC count | `SELECT * FROM last_cache(...)` — 768 rows, sub-ms. Same cache the UI heatmap reads every 5s. |
 
 Flags:
 - `--fresh` — `make clean && rm .env` first; forces full validation flow.
