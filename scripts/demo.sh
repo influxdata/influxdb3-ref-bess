@@ -128,6 +128,20 @@ echo "  monitor a Battery Energy Storage System: 4 packs x 192 cells = 768 cells
 echo "  ~2,000 telemetry points/sec, with anomaly detection and an HTTP API"
 echo "  served by Python plugins running INSIDE the database.${RESET}"
 echo
+echo "${BOLD}${FG_YELLOW}>>${RESET}  ${BOLD}Headline Enterprise features on the stage${RESET}  ${BOLD}${FG_YELLOW}<<${RESET}"
+echo
+echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Processing Engine${RESET}"
+echo "       ${FG_TEXT}Python plugins running inside the database. Three trigger types"
+echo "       on display: WAL (fires on writes), Schedule (cron), Request (HTTP).${RESET}"
+echo
+echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Last Value Cache  +  Distinct Value Cache${RESET}"
+echo "       ${FG_TEXT}Sub-millisecond reads via table-valued SQL functions:"
+echo "       last_cache('cell_readings', 'cell_last') — 768 cells, instantly.${RESET}"
+echo
+echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Offline admin token bootstrap${RESET}"
+echo "       ${FG_TEXT}Production-ready pattern for getting an admin token into a fresh"
+echo "       Enterprise server without manual setup steps.${RESET}"
+echo
 echo "${BOLD}Who's doing what${RESET}"
 echo
 echo "  ${FG_GREEN}[script]${RESET}    ${FG_TEXT}this terminal — orchestrates docker compose, runs CLI/curl${RESET}"
@@ -167,11 +181,6 @@ echo
 echo "  ${FG_CYAN}6.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Read the Last Value Cache${RESET} (script SQL)."
 echo "       ${FG_TEXT}'SELECT * FROM last_cache(...)' — 768 rows, sub-ms. Same cache the${RESET}"
 echo "       ${FG_TEXT}UI's heatmap is reading every 5s.${RESET}"
-echo
-echo "${FG_TEXT}Notable Enterprise features on the stage:"
-echo "  - Processing Engine (WAL + Schedule + Request triggers, all Python)"
-echo "  - Last Value Cache + Distinct Value Cache (table-valued functions)"
-echo "  - Offline admin token bootstrap pattern${RESET}"
 echo
 if [[ $PAUSE -eq 1 ]]; then
     echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${FG_TEXT}(Ctrl-C to abort)${RESET}"
