@@ -836,6 +836,10 @@ main.console-main {
 
 /* ---------- Alerts ticker ----------------------------------- */
 
+#alerts {
+  height: 200px;
+  overflow-y: auto;
+}
 .alerts {
   width: 100%;
   border-collapse: collapse;

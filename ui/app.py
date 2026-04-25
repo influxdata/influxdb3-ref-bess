@@ -212,7 +212,7 @@ def partial_heatmap(request: Request, pack_id: str = "pack-0") -> HTMLResponse:
 
 @app.get("/partials/alerts", response_class=HTMLResponse)
 def partial_alerts(request: Request) -> HTMLResponse:
-    rows, elapsed_ms, timings = _timed(lambda: _queries.recent_alerts(limit=20))
+    rows, elapsed_ms, timings = _timed(lambda: _queries.recent_alerts(limit=5))
     return templates.TemplateResponse(
         request,
         "partials/_alerts.html",
