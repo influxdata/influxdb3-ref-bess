@@ -1,13 +1,6 @@
-{#- Alert log. `alerts` is the list returned by Queries.recent_alerts(). -#}
-{%- if elapsed_ms is defined and elapsed_ms is not none -%}
-<div class="latency-stamp">
-  {%- if n_queries and n_queries > 1 -%}
-    {{ n_queries }} PARALLEL &middot; {{ '%.1f' | format(elapsed_ms) }} MS
-  {%- else -%}
-    QUERY &middot; {{ '%.1f' | format(elapsed_ms) }} MS
-  {%- endif -%}
-</div>
-{%- endif -%}
+{#- Alert log. `alerts` is the list returned by Queries.recent_alerts().
+    Per-query latency lives in the DB-ops strip at the bottom of the
+    page, not on this BESS-data panel. -#}
 <table class="alerts">
   <thead>
     <tr>
