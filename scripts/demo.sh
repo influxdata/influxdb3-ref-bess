@@ -326,8 +326,14 @@ if [[ $NEEDS_VALIDATION -eq 1 ]]; then
     echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}│${RESET}  is verified (up to 10 minutes)."
     echo "${FG_GREY}│${RESET}  ${BOLD}${FG_YELLOW}└──────────────────────────────────────────────────────────┘${RESET}"
     echo "${FG_GREY}│${RESET}"
+    # `docker compose logs` writes to STDERR for non-TTY containers — `2>&1`
+    # is required or the grep sees nothing. Read the FULL log here (not
+    # --tail N): once the server is licensed it stays licensed, but the
+    # success message gets buried under hundreds of /health 401 lines as
+    # time passes, so a small tail can scroll past the line we're looking
+    # for. This step only runs on first boot anyway.
     if ! spin_until "Waiting for license verification" \
-        "docker compose logs influxdb3 2>/dev/null | grep -q 'Trial Enterprise license verified\\|valid license found'" 600; then
+        "docker logs bess-influxdb3 2>&1 | grep -q 'Trial Enterprise license verified\\|valid license found'" 600; then
         fail "License verification timed out after 10 minutes."
         fail "Check your inbox (including spam) and re-run: ./scripts/demo.sh"
         exit 1
