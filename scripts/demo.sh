@@ -194,14 +194,12 @@ echo "       ${FG_TEXT}Python plugins running inside the database. Three trigger
 echo "       on display: WAL (fires on writes), Schedule (cron), Request (HTTP).${RESET}"
 echo
 echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Last Value Cache  +  Distinct Value Cache${RESET}"
-echo "       ${FG_TEXT}In-memory caches read via table-valued SQL functions:"
-echo "       last_cache('cell_readings', 'cell_last'). Single-row lookup is"
-echo "       sub-ms; full 768-row scan runs in ~5-20 ms — much faster than"
-echo "       scanning cell_readings, and flat as data grows.${RESET}"
+echo "       ${FG_TEXT}In-memory caches read via table-valued SQL functions —"
+echo "       cost stays flat as the underlying table grows.${RESET}"
 echo
-echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Offline admin token bootstrap${RESET}"
-echo "       ${FG_TEXT}Production-ready pattern for getting an admin token into a fresh"
-echo "       Enterprise server without manual setup steps.${RESET}"
+echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Standards-compliant SQL query engine${RESET}"
+echo "       ${FG_TEXT}DataFusion-powered SQL — joins, window functions, CTEs,"
+echo "       table-valued functions, INTERVAL arithmetic, date_bin().${RESET}"
 echo
 echo "${BOLD}Who's doing what${RESET}"
 echo
