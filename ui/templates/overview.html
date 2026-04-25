@@ -121,4 +121,22 @@
     <pre id="pack-health-output">&gt; awaiting request&hellip;</pre>
   </section>
 
+  {# -- 8. Database operation strip — INGEST stat + per-query latency
+        breakdown live at the BOTTOM (out of the operator's eyeline).
+        Both panels are populated by OOB swaps from /partials/kpi, so
+        no extra round-trips. -- #}
+  <section class="db-ops-strip">
+    <div class="ingest-stat-card" id="ingest-stat">
+      <div class="label"><span class="led info"></span>INGEST</div>
+      <div class="value tab-nums">--<span class="unit">pts/s</span></div>
+      <div class="footnote">// awaiting first poll //</div>
+    </div>
+    <section class="kpi-breakdown" id="kpi-breakdown">
+      <div class="kpi-breakdown-head">
+        <span class="kbd-label">QUERY LATENCY &middot; SERVER-SIDE</span>
+        <span class="kbd-summary">// awaiting first poll //</span>
+      </div>
+    </section>
+  </section>
+
 {% endblock %}

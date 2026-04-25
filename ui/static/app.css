@@ -438,17 +438,74 @@ main.console-main {
   color: var(--cyan) !important;
 }
 
-/* ---------- KPI per-query breakdown -------------------------- */
+/* ---------- Database operations strip (bottom of page) ----------
+   INGEST stat tile + per-query latency breakdown sit side-by-side
+   at the bottom. Both are populated via hx-swap-oob from the
+   /partials/kpi response (no second poll). Kept visually subordinate
+   so they never obstruct the BESS data above. */
 
-.kpi-breakdown {
-  grid-column: 1 / -1;
+.db-ops-strip {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 16px;
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .db-ops-strip { grid-template-columns: 1fr; }
+}
+
+.ingest-stat-card {
   background: var(--panel);
   border: 1px solid #21303a;
   border-left: 3px solid var(--cyan);
   border-radius: 2px;
-  padding: 10px 14px;
-  margin-top: 4px;
+  padding: 14px 16px;
   font-family: var(--font-mono);
+  opacity: 0.92;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ingest-stat-card .label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+.ingest-stat-card .label .led { width: 6px; height: 6px; }
+.ingest-stat-card .value {
+  font-family: var(--font-display, var(--font-mono));
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--cyan);
+  line-height: 1.1;
+  margin-top: 6px;
+  letter-spacing: 0.02em;
+}
+.ingest-stat-card .value .unit {
+  font-size: 13px;
+  color: var(--text-faint);
+  margin-left: 6px;
+  letter-spacing: 0.08em;
+}
+.ingest-stat-card .footnote {
+  margin-top: 8px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+}
+
+.kpi-breakdown {
+  background: var(--panel);
+  border: 1px solid #21303a;
+  border-left: 3px solid var(--cyan);
+  border-radius: 2px;
+  padding: 12px 16px;
+  font-family: var(--font-mono);
+  opacity: 0.92;
 }
 .kpi-breakdown-head {
   display: flex;

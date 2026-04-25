@@ -30,20 +30,6 @@
 {%- set t_min = timings_sorted[0][1] if timings_sorted else 0 -%}
 {%- set t_max = timings_sorted[-1][1] if timings_sorted else 0 -%}
 
-<div class="kpi info">
-  <div class="label"><span class="led info"></span>INGEST</div>
-  <div class="value tab-nums">{{ '%.0f' | format(wps) }}<span class="unit">pts/s</span></div>
-  <div class="latency">
-    {%- if elapsed_ms is defined and elapsed_ms is not none -%}
-      {%- if n_queries and n_queries > 1 -%}
-        {{ n_queries }} parallel &middot; {{ '%.0f' | format(elapsed_ms) }} ms
-      {%- else -%}
-        query &middot; {{ '%.1f' | format(elapsed_ms) }} ms
-      {%- endif -%}
-    {%- endif -%}
-  </div>
-</div>
-
 <div class="kpi ok">
   <div class="label"><span class="led ok"></span>AVG SoC</div>
   <div class="value tab-nums">{{ '%.1f' | format((kpi.avg_soc or 0) * 100) }}<span class="unit">%</span></div>
@@ -74,9 +60,28 @@
   {{ sparkline(sparks.alerts) }}
 </div>
 
-{# -- per-query latency breakdown — proves the parallelism is real. ----- #}
+{# -- DB-ops bottom strip — OOB swaps -----------------------------------
+     INGEST tile and the per-query latency breakdown both live at the
+     bottom (overview.html §8) so they don't obstruct the BESS data.
+     HTMX out-of-band swap snips each element out of THIS kpi response
+     and updates the matching ID's at the bottom — no second poll. -#}
+
+<div class="ingest-stat-card" id="ingest-stat" hx-swap-oob="true">
+  <div class="label"><span class="led info"></span>INGEST</div>
+  <div class="value tab-nums">{{ '%.0f' | format(wps) }}<span class="unit">pts/s</span></div>
+  <div class="footnote">
+    {%- if elapsed_ms is defined and elapsed_ms is not none -%}
+      {%- if n_queries and n_queries > 1 -%}
+        kpi: {{ n_queries }} parallel queries &middot; {{ '%.0f' | format(elapsed_ms) }} ms wall
+      {%- else -%}
+        kpi: 1 query &middot; {{ '%.1f' | format(elapsed_ms) }} ms
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+</div>
+
 {%- if timings -%}
-<div class="kpi-breakdown">
+<section class="kpi-breakdown" id="kpi-breakdown" hx-swap-oob="true">
   <div class="kpi-breakdown-head">
     <span class="kbd-label">QUERY LATENCY &middot; SERVER-SIDE</span>
     <span class="kbd-summary">
@@ -96,5 +101,5 @@
       </div>
     {%- endfor -%}
   </div>
-</div>
+</section>
 {%- endif -%}
