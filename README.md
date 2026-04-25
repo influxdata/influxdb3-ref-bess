@@ -55,13 +55,16 @@ flowchart LR
 
 ## The fastest path — `make demo`
 
-Runs the whole story as one colored, sectioned terminal walk-through: prereq
-check, email prompt (first run only), stack up, browser opens to the UI,
-fires the `thermal_runaway` scenario, queries the alerts the WAL plugin
+Runs the whole story as one colored, sectioned terminal walk-through. **Opens
+with a printed overview of what the demo is about and what each phase will
+do, then waits on a keypress** so you can talk through the architecture
+before the stack starts and the browser steals focus. After the keypress:
+prereq check, email prompt (first run only), stack up, browser opens to the
+UI, fires the `thermal_runaway` scenario, queries the alerts the WAL plugin
 wrote, calls the HTTP Request trigger, reads the Last Value Cache.
 
 ```bash
-make demo          # reuse an already-validated license volume (~30s total)
+make demo          # reuse an already-validated license volume (~30s after keypress)
 make demo-fresh    # wipe state first — prompts for email and waits for click
 ```
 
@@ -83,6 +86,7 @@ What you see at each step:
 Flags:
 - `--fresh` — `make clean && rm .env` first; forces full validation flow.
 - `--no-browser` — skip auto-opening the browser (useful over SSH / in CI).
+- `--no-pause` — skip the intro keypress (auto-detected when stdin is not a TTY).
 - `--help` — prints usage.
 
 The script exits non-zero on any failure and dumps the failing container's

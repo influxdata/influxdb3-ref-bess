@@ -6,6 +6,7 @@
 #   ./scripts/demo.sh             # reuse existing license volume if present
 #   ./scripts/demo.sh --fresh     # wipe first; forces re-validation email click
 #   ./scripts/demo.sh --no-browser
+#   ./scripts/demo.sh --no-pause  # skip the intro keypress (CI / scripted runs)
 #   ./scripts/demo.sh --help
 
 set -euo pipefail
@@ -15,12 +16,16 @@ cd "$(dirname "$0")/.."
 # ── args ──────────────────────────────────────────────────────────────────
 FRESH=0
 OPEN_BROWSER=1
+PAUSE=1
+# auto-skip the pause if not on a TTY (e.g. piped/captured runs)
+[[ -t 0 ]] || PAUSE=0
 for arg in "$@"; do
     case "$arg" in
         --fresh) FRESH=1 ;;
         --no-browser) OPEN_BROWSER=0 ;;
+        --no-pause) PAUSE=0 ;;
         -h|--help)
-            sed -n '2,10p' "$0" | sed 's/^# //; s/^#//'
+            sed -n '2,11p' "$0" | sed 's/^# //; s/^#//'
             exit 0
             ;;
         *) echo "unknown arg: $arg" >&2; exit 2 ;;
@@ -104,6 +109,51 @@ query() {
 # ══════════════════════════════════════════════════════════════════════════
 banner "BESS Reference Architecture — One-Shot Demo"
 echo "${DIM}   InfluxDB 3 Enterprise · Python · FastAPI + HTMX · docker-compose${RESET}"
+echo
+
+# ── intro / talk-track ────────────────────────────────────────────────────
+echo "${BOLD}What this demo shows${RESET}"
+echo
+echo "  ${FG_GREY}A complete reference architecture for using InfluxDB 3 Enterprise to"
+echo "  monitor a Battery Energy Storage System: 4 packs × 192 cells = 768 cells,"
+echo "  ~2,000 telemetry points/sec, with anomaly detection and an HTTP API"
+echo "  served by Python plugins running INSIDE the database.${RESET}"
+echo
+echo "${BOLD}What's about to happen${RESET}"
+echo
+echo "  ${FG_CYAN}1.${RESET} ${BOLD}Bring up the stack${RESET} — a 6-service docker-compose:"
+echo "       ${DIM}token-bootstrap → influxdb3 → init (db/caches/triggers) →"
+echo "       simulator → ui → scenarios (on-demand)${RESET}"
+echo
+echo "  ${FG_CYAN}2.${RESET} ${BOLD}Open the control-room UI${RESET} in your browser."
+echo "       ${DIM}Site-state banner, KPI strip with sparklines, energy-flow"
+echo "       schematic, per-pack cards, three time-series charts, cell heatmap"
+echo "       backed by the Last Value Cache, event log, request-trigger panel.${RESET}"
+echo
+echo "  ${FG_CYAN}3.${RESET} ${BOLD}Inject a thermal-runaway scenario${RESET} (~25s)."
+echo "       ${DIM}One cell ramps to 80°C and holds. The Processing Engine's WAL"
+echo "       trigger (a Python plugin) fires on every write batch, detects"
+echo "       temperature > 70°C, and writes alert rows.${RESET}"
+echo
+echo "  ${FG_CYAN}4.${RESET} ${BOLD}Query those alerts via SQL${RESET} — proof the plugin ran."
+echo
+echo "  ${FG_CYAN}5.${RESET} ${BOLD}Call a Processing Engine HTTP endpoint${RESET}:"
+echo "       ${DIM}GET /api/v3/engine/pack_health → JSON, served from"
+echo "       request_pack_health.py running inside influxdb3.${RESET}"
+echo
+echo "  ${FG_CYAN}6.${RESET} ${BOLD}Read the Last Value Cache${RESET} — 768 cells, sub-ms."
+echo
+echo "${DIM}Notable Enterprise features on the stage:"
+echo "  • Processing Engine (WAL + Schedule + Request triggers, all Python)"
+echo "  • Last Value Cache + Distinct Value Cache (table-valued functions)"
+echo "  • Offline admin token bootstrap pattern${RESET}"
+echo
+if [[ $PAUSE -eq 1 ]]; then
+    echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${DIM}(Ctrl-C to abort)${RESET}"
+    read -r _
+else
+    echo "${DIM}--no-pause set; starting immediately.${RESET}"
+fi
 echo
 
 # ── prereqs ───────────────────────────────────────────────────────────────
