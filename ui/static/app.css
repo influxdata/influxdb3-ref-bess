@@ -402,6 +402,38 @@ main.console-main {
 .kpi .trend path { fill: none; stroke: var(--phosphor-dim); stroke-width: 1.4; }
 .kpi.warn .trend path { stroke: var(--amber-dim); }
 .kpi.crit .trend path { stroke: var(--red-dim); }
+.kpi .latency {
+  margin-top: 6px;
+  height: 22px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+}
+
+/* ---------- Per-panel latency badge -------------------------- */
+
+.latency-stamp {
+  display: inline-block;
+  margin: 0 0 6px 8px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  background: rgba(64, 208, 255, 0.06);
+  border: 1px solid rgba(64, 208, 255, 0.2);
+  border-radius: 2px;
+  float: right;
+}
+.latency-inline {
+  font-family: var(--font-mono);
+  color: var(--cyan);
+  font-size: inherit;
+  letter-spacing: inherit;
+}
 
 /* ---------- Energy flow schematic --------------------------- */
 

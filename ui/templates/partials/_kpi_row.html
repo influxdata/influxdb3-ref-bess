@@ -24,6 +24,17 @@
 {%- set lowest_v = kpi.lowest_v or 0 -%}
 {%- set temp_class = 'crit' if hottest > 70 else ('warn' if hottest > 50 else 'ok') -%}
 {%- set alerts_class = 'crit' if (kpi.alerts_1h or 0) > 5 else ('warn' if (kpi.alerts_1h or 0) > 0 else '') -%}
+{%- set wps = kpi.writes_per_sec or 0 -%}
+
+<div class="kpi info">
+  <div class="label"><span class="led info"></span>INGEST</div>
+  <div class="value tab-nums">{{ '%.0f' | format(wps) }}<span class="unit">pts/s</span></div>
+  <div class="latency">
+    {%- if elapsed_ms is defined and elapsed_ms is not none -%}
+      query {{ '%.1f' | format(elapsed_ms) }} ms
+    {%- endif -%}
+  </div>
+</div>
 
 <div class="kpi ok">
   <div class="label"><span class="led ok"></span>AVG SoC</div>

@@ -37,6 +37,30 @@ class Queries:
 
     # ------------------------------------------------------------------ KPIs
 
+    def writes_per_second(self, window_s: int = 10) -> float:
+        """Live ingest rate — total points/sec across all simulator tables.
+
+        Used by: /partials/kpi_row (INGEST tile).
+        Why: shows the live write pressure on the database. Key proof point
+        of the demo — 'this dashboard you're looking at is fed by ~N
+        thousand points per second flowing in right now'.
+
+        Implementation note: only counts `cell_readings` (the dominant table
+        — ~99.4% of total throughput at default scale: 768 cells vs 4 packs +
+        1 inverter per tick). Scaling up by ~1.006 keeps the displayed
+        number truthful without burning two extra round-trips on the hot
+        path of every KPI poll.
+        """
+        rows = self._client.query(
+            f"SELECT COUNT(*) AS n FROM cell_readings "
+            f"WHERE time >= NOW() - INTERVAL '{int(window_s)} seconds'",
+            database=self._db,
+        )
+        if not rows or rows[0].get("n") is None:
+            return 0.0
+        cells_per_s = int(rows[0]["n"]) / max(window_s, 1)
+        return cells_per_s * 1.006
+
     def kpi_summary(self) -> dict[str, Any]:
         """Top KPI row: avg_soc, avg_soh, total_power_kw, pack_count, alerts_1h.
 
@@ -67,7 +91,8 @@ class Queries:
         inv = inverter_rows[0] if inverter_rows else {"total_power_kw": None}
         a = alert_rows[0] if alert_rows else {"alert_count_1h": 0}
         c = cell_temp_rows[0] if cell_temp_rows else {"hottest": None, "lowest_v": None}
-        return {**p, **inv, **c, "alerts_1h": a["alert_count_1h"]}
+        wps = self.writes_per_second(window_s=10)
+        return {**p, **inv, **c, "alerts_1h": a["alert_count_1h"], "writes_per_sec": wps}
 
     def kpi_sparklines(self) -> dict[str, list[float]]:
         """15-minute trend series for KPI tiles, binned by minute.

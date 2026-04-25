@@ -25,5 +25,10 @@
 </div>
 <div class="heatmap-caption">
   <span>{{ pack_id | upper }} &middot; 16 MODULES &times; 12 CELLS</span>
-  <span>{{ cells | length }} CELLS &middot; LVC HIT</span>
+  <span>
+    {{ cells | length }} CELLS &middot; LVC HIT
+    {%- if elapsed_ms is defined and elapsed_ms is not none -%}
+      &middot; <span class="latency-inline">{{ '%.1f' | format(elapsed_ms) }} ms</span>
+    {%- endif -%}
+  </span>
 </div>

@@ -1,4 +1,7 @@
 {#- Alert log. `alerts` is the list returned by Queries.recent_alerts(). -#}
+{%- if elapsed_ms is defined and elapsed_ms is not none -%}
+<div class="latency-stamp">QUERY {{ '%.1f' | format(elapsed_ms) }} ms</div>
+{%- endif -%}
 <table class="alerts">
   <thead>
     <tr>

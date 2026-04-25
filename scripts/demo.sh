@@ -115,6 +115,65 @@ query() {
         | grep -v "deprecated" || true
 }
 
+# Hit /api/v3/query_sql directly via curl so we can capture honest end-to-end
+# wall-clock latency (curl's %{time_total}). Pretty-print JSON rows as a
+# table, then print "responded in X.XXX ms" at the bottom. Same network path
+# an external app would use — not the docker-exec path of `query`.
+timed_query_table() {
+    local sql="$1"
+    local tok body_file
+    tok=$(token)
+    body_file=$(mktemp)
+    local time_total
+    time_total=$(curl -s -w '%{time_total}' \
+        -o "$body_file" \
+        -H "Authorization: Bearer ${tok}" \
+        -H "Content-Type: application/json" \
+        -X POST "http://localhost:8181/api/v3/query_sql" \
+        -d "$(python3 -c 'import json,sys; print(json.dumps({"db":"bess","q":sys.argv[1],"format":"json"}))' "$sql")")
+    local ms
+    ms=$(awk -v t="$time_total" 'BEGIN{printf "%.3f", t*1000}')
+    python3 - "$body_file" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1]))
+if not rows:
+    print("(0 rows)")
+    raise SystemExit
+cols = list(rows[0].keys())
+def cell(v):
+    return "" if v is None else str(v)
+widths = [max(len(c), max(len(cell(r.get(c))) for r in rows)) for c in cols]
+sep = "+".join("-" * (w + 2) for w in widths)
+print("+" + sep + "+")
+print("|" + "|".join(f" {c:<{w}} " for c, w in zip(cols, widths)) + "|")
+print("+" + sep + "+")
+for r in rows:
+    print("|" + "|".join(f" {cell(r.get(c)):<{w}} " for c, w in zip(cols, widths)) + "|")
+print("+" + sep + "+")
+PY
+    rm -f "$body_file"
+    printf "${FG_TEXT}responded in ${BOLD}${FG_GREEN}%s ms${RESET}${FG_TEXT} via /api/v3/query_sql${RESET}\n" "$ms"
+}
+
+# Curl an arbitrary endpoint, time it, pretty-print JSON, report latency.
+# Use this for the Request-trigger demo so we get true end-to-end timing.
+timed_get_json() {
+    local url="$1"
+    local tok body_file
+    tok=$(token)
+    body_file=$(mktemp)
+    local time_total
+    time_total=$(curl -s -w '%{time_total}' \
+        -o "$body_file" \
+        -H "Authorization: Bearer ${tok}" \
+        "$url")
+    local ms
+    ms=$(awk -v t="$time_total" 'BEGIN{printf "%.3f", t*1000}')
+    python3 -m json.tool < "$body_file" 2>/dev/null || cat "$body_file"
+    rm -f "$body_file"
+    printf "${FG_TEXT}responded in ${BOLD}${FG_GREEN}%s ms${RESET}\n" "$ms"
+}
+
 # ══════════════════════════════════════════════════════════════════════════
 banner "BESS Reference Architecture — One-Shot Demo"
 echo "${DIM}   InfluxDB 3 Enterprise · Python · FastAPI + HTMX · docker-compose${RESET}"
@@ -323,29 +382,29 @@ close_step
 # ── show alerts ───────────────────────────────────────────────────────────
 step "Alerts written by the WAL plugin"
 note "These rows were written by the Python plugin, NOT by the simulator."
+note "Latency below is the wall-clock /api/v3/query_sql round-trip from this host."
 cmd "SELECT time, pack_id, severity, reason, value FROM alerts ORDER BY time DESC LIMIT 5"
-query "SELECT time, pack_id, severity, reason, value FROM alerts ORDER BY time DESC LIMIT 5" \
+echo "${FG_GREY}│${RESET}"
+timed_query_table "SELECT time, pack_id, severity, reason, value FROM alerts ORDER BY time DESC LIMIT 5" \
     | sed "s|^|${FG_GREY}│${RESET}  |"
 close_step
 
 # ── request trigger ──────────────────────────────────────────────────────
 step "Calling the Request trigger (HTTP API backed by a Python plugin)"
 note "GET /api/v3/engine/pack_health?pack_id=pack-0"
-note "The server runs request_pack_health.py and returns JSON."
-TOK=$(token)
+note "The server runs request_pack_health.py inline and returns JSON."
 cmd "curl -H 'Authorization: Bearer \$TOKEN' http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0"
 echo "${FG_GREY}│${RESET}"
-curl -s -H "Authorization: Bearer $TOK" \
-    "http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0" \
-    | python3 -m json.tool 2>/dev/null \
-    | sed "s|^|${FG_GREY}│${RESET}  ${DIM}|" | sed "s|$|${RESET}|"
+timed_get_json "http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0" \
+    | sed "s|^|${FG_GREY}│${RESET}  |"
 close_step
 
 # ── LVC ──────────────────────────────────────────────────────────────────
 step "Last Value Cache — 768 cells, sub-ms response"
 note "Read via the table-valued function last_cache('cell_readings','cell_last')."
 cmd "SELECT COUNT(*) FROM last_cache('cell_readings', 'cell_last')"
-query "SELECT COUNT(*) AS cells_in_cache FROM last_cache('cell_readings', 'cell_last')" \
+echo "${FG_GREY}│${RESET}"
+timed_query_table "SELECT COUNT(*) AS cells_in_cache FROM last_cache('cell_readings', 'cell_last')" \
     | sed "s|^|${FG_GREY}│${RESET}  |"
 close_step
 
