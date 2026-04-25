@@ -58,9 +58,17 @@ cmd()   { echo "${FG_MAGENTA}│  \$${RESET} ${DIM}$*${RESET}"; }
 close_step() { echo "${FG_BLUE}└───────${RESET}"; }
 
 banner() {
+    # printf "%-64s" pads by BYTES, not characters — so any multi-byte glyph
+    # in the title (em-dash, accented letters, …) shifts the right border
+    # left by the byte-vs-char delta. Count chars with `wc -m` instead.
+    local title="$1"
+    local cw
+    cw=$(printf '%s' "$title" | wc -m | tr -d ' ')
+    local pad=$((64 - cw))
+    [[ $pad -lt 0 ]] && pad=0
     echo
     echo "${BOLD}${FG_CYAN}╔══════════════════════════════════════════════════════════════════╗${RESET}"
-    printf "${BOLD}${FG_CYAN}║${RESET}  ${BOLD}%-64s${RESET}${BOLD}${FG_CYAN}║${RESET}\n" "$1"
+    printf "${BOLD}${FG_CYAN}║${RESET}  ${BOLD}%s${RESET}%*s${BOLD}${FG_CYAN}║${RESET}\n" "$title" "$pad" ""
     echo "${BOLD}${FG_CYAN}╚══════════════════════════════════════════════════════════════════╝${RESET}"
 }
 
@@ -116,38 +124,54 @@ echo
 echo "${BOLD}What this demo shows${RESET}"
 echo
 echo "  ${FG_TEXT}A complete reference architecture for using InfluxDB 3 Enterprise to"
-echo "  monitor a Battery Energy Storage System: 4 packs × 192 cells = 768 cells,"
+echo "  monitor a Battery Energy Storage System: 4 packs x 192 cells = 768 cells,"
 echo "  ~2,000 telemetry points/sec, with anomaly detection and an HTTP API"
 echo "  served by Python plugins running INSIDE the database.${RESET}"
 echo
+echo "${BOLD}Who's doing what${RESET}"
+echo
+echo "  ${FG_GREEN}[script]${RESET}    ${FG_TEXT}this terminal — orchestrates docker compose, runs CLI/curl${RESET}"
+echo "  ${FG_BLUE}[ui]${RESET}        ${FG_TEXT}browser at localhost:8080 — HTMX polls FastAPI in bess-ui${RESET}"
+echo "  ${FG_MAGENTA}[sim]${RESET}       ${FG_TEXT}bess-simulator container — writes line protocol continuously${RESET}"
+echo "  ${FG_YELLOW}[db]${RESET}        ${FG_TEXT}bess-influxdb3 container — DB + Python plugins (Processing Engine)${RESET}"
+echo
 echo "${BOLD}What's about to happen${RESET}"
 echo
-echo "  ${FG_CYAN}1.${RESET} ${BOLD}Bring up the stack${RESET} — a 6-service docker-compose:"
-echo "       ${FG_TEXT}token-bootstrap → influxdb3 → init (db/caches/triggers) →"
-echo "       simulator → ui → scenarios (on-demand)${RESET}"
+echo "  ${FG_CYAN}1.${RESET} ${FG_GREEN}[script]${RESET} ${BOLD}Bring up the 6-service stack:${RESET}"
+echo "       ${FG_TEXT}token-bootstrap -> influxdb3 -> init (db/caches/triggers) ->"
+echo "       simulator -> ui -> scenarios (on-demand). Demo script issues"
+echo "       'docker compose up -d' and waits for each service to be ready.${RESET}"
 echo
-echo "  ${FG_CYAN}2.${RESET} ${BOLD}Open the control-room UI${RESET} in your browser."
-echo "       ${FG_TEXT}Site-state banner, KPI strip with sparklines, energy-flow"
-echo "       schematic, per-pack cards, three time-series charts, cell heatmap"
-echo "       backed by the Last Value Cache, event log, request-trigger panel.${RESET}"
+echo "  ${FG_CYAN}2.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_BLUE}[ui]${RESET} ${BOLD}Open the control-room UI${RESET} in your browser."
+echo "       ${FG_TEXT}Once open, the ${BOLD}browser polls FastAPI in bess-ui${RESET}${FG_TEXT} every 1-5s,"
+echo "       which queries InfluxDB and renders the dashboard. This polling"
+echo "       continues throughout the rest of the demo, independent of the"
+echo "       script — that's why anything the script does shows up in the UI.${RESET}"
 echo
-echo "  ${FG_CYAN}3.${RESET} ${BOLD}Inject a thermal-runaway scenario${RESET} (~25s)."
-echo "       ${FG_TEXT}One cell ramps to 80°C and holds. The Processing Engine's WAL"
-echo "       trigger (a Python plugin) fires on every write batch, detects"
-echo "       temperature > 70°C, and writes alert rows.${RESET}"
+echo "  ${FG_CYAN}3.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_MAGENTA}[sim]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Inject a thermal-runaway scenario${RESET}"
+echo "       ${FG_TEXT}Script runs a one-shot scenario container (same image as the"
+echo "       simulator, different entrypoint) that writes 80 deg C cell readings"
+echo "       to InfluxDB. The DB's WAL trigger — wal_thermal_runaway.py running"
+echo "       INSIDE the influxdb3 process — sees each write batch and writes${RESET}"
+echo "       ${FG_TEXT}alert rows. The UI shows the new alerts on its next poll.${RESET}"
 echo
-echo "  ${FG_CYAN}4.${RESET} ${BOLD}Query those alerts via SQL${RESET} — proof the plugin ran."
+echo "  ${FG_CYAN}4.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Query the alerts table${RESET} (script-side, via 'influxdb3 query')."
+echo "       ${FG_TEXT}Pulls the 5 most recent alert rows. These rows did NOT come from"
+echo "       the simulator — the WAL plugin wrote them. Proof the plugin ran.${RESET}"
 echo
-echo "  ${FG_CYAN}5.${RESET} ${BOLD}Call a Processing Engine HTTP endpoint${RESET}:"
-echo "       ${FG_TEXT}GET /api/v3/engine/pack_health → JSON, served from"
-echo "       request_pack_health.py running inside influxdb3.${RESET}"
+echo "  ${FG_CYAN}5.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Call a Processing Engine HTTP endpoint${RESET} (curl from script)."
+echo "       ${FG_TEXT}'GET /api/v3/engine/pack_health' is served by request_pack_health.py"
+echo "       running inside influxdb3 — Python in the database, no app server."
+echo "       Same endpoint the UI's diagnostics panel calls.${RESET}"
 echo
-echo "  ${FG_CYAN}6.${RESET} ${BOLD}Read the Last Value Cache${RESET} — 768 cells, sub-ms."
+echo "  ${FG_CYAN}6.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Read the Last Value Cache${RESET} (script SQL)."
+echo "       ${FG_TEXT}'SELECT * FROM last_cache(...)' — 768 rows, sub-ms. Same cache the${RESET}"
+echo "       ${FG_TEXT}UI's heatmap is reading every 5s.${RESET}"
 echo
 echo "${FG_TEXT}Notable Enterprise features on the stage:"
-echo "  • Processing Engine (WAL + Schedule + Request triggers, all Python)"
-echo "  • Last Value Cache + Distinct Value Cache (table-valued functions)"
-echo "  • Offline admin token bootstrap pattern${RESET}"
+echo "  - Processing Engine (WAL + Schedule + Request triggers, all Python)"
+echo "  - Last Value Cache + Distinct Value Cache (table-valued functions)"
+echo "  - Offline admin token bootstrap pattern${RESET}"
 echo
 if [[ $PAUSE -eq 1 ]]; then
     echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${FG_TEXT}(Ctrl-C to abort)${RESET}"
