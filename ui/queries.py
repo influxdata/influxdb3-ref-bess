@@ -425,9 +425,11 @@ class Queries:
         Used by: /partials/heatmap (with optional ?pack_id=pack-N).
         Why: instant visual spot-check for any hot/low cell — the "at a glance"
         view every BESS operator wants. Backed by the Last Value Cache
-        (`cell_last`) for sub-ms response regardless of historical table size.
-        Returns exactly one row per (site, pack_id, module_id, cell_id) tuple
-        — 192 cells per pack × 4 packs = 768 at default scale.
+        (`cell_last`) — an in-memory cache, so the cost is constant as the
+        underlying `cell_readings` table grows. A single-row lookup is
+        sub-millisecond; this query materializes 192 rows (one pack) in a
+        few ms, or 768 rows (no filter) in ~5-20 ms — much faster than the
+        equivalent ORDER BY time DESC scan against the historical table.
 
         Note on syntax: `last_cache(<table>, <cache_name>)` is a table-valued
         function. Arguments MUST be single-quoted strings. `cache_name` is

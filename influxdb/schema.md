@@ -16,7 +16,7 @@ database, an operator token, and the Last/Distinct caches.
 
 ## Caches
 
-- **Last Value Cache** on `cell_readings` keyed by (site, pack_id, module_id, cell_id) — serves the UI's per-cell latest-reading heatmap at sub-ms latency.
+- **Last Value Cache** on `cell_readings` keyed by (site, pack_id, module_id, cell_id) — in-memory cache that serves the UI's per-cell latest-reading heatmap. A single-row lookup is sub-millisecond; the full 768-row scan runs in ~5–20 ms regardless of how much history `cell_readings` accumulates.
 - **Distinct Value Cache** on `cell_readings.cell_id` — serves fast cell-inventory queries and tag-completion in queries.
 
 ## Retention

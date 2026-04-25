@@ -194,8 +194,10 @@ echo "       ${FG_TEXT}Python plugins running inside the database. Three trigger
 echo "       on display: WAL (fires on writes), Schedule (cron), Request (HTTP).${RESET}"
 echo
 echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Last Value Cache  +  Distinct Value Cache${RESET}"
-echo "       ${FG_TEXT}Sub-millisecond reads via table-valued SQL functions:"
-echo "       last_cache('cell_readings', 'cell_last') — 768 cells, instantly.${RESET}"
+echo "       ${FG_TEXT}In-memory caches read via table-valued SQL functions:"
+echo "       last_cache('cell_readings', 'cell_last'). Single-row lookup is"
+echo "       sub-ms; full 768-row scan runs in ~5-20 ms — much faster than"
+echo "       scanning cell_readings, and flat as data grows.${RESET}"
 echo
 echo "    ${BOLD}${FG_YELLOW}◆${RESET}  ${BOLD}Offline admin token bootstrap${RESET}"
 echo "       ${FG_TEXT}Production-ready pattern for getting an admin token into a fresh"
@@ -238,8 +240,9 @@ echo "       running inside influxdb3 — Python in the database, no app server.
 echo "       Same endpoint the UI's diagnostics panel calls.${RESET}"
 echo
 echo "  ${FG_CYAN}6.${RESET} ${FG_GREEN}[script]${RESET} -> ${FG_YELLOW}[db]${RESET} ${BOLD}Read the Last Value Cache${RESET} (script SQL)."
-echo "       ${FG_TEXT}'SELECT * FROM last_cache(...)' — 768 rows, sub-ms. Same cache the${RESET}"
-echo "       ${FG_TEXT}UI's heatmap is reading every 5s.${RESET}"
+echo "       ${FG_TEXT}'SELECT COUNT(*) FROM last_cache(...)' returns instantly from memory.${RESET}"
+echo "       ${FG_TEXT}A full 768-row scan runs in ~5-20 ms (the cost is materializing rows,${RESET}"
+echo "       ${FG_TEXT}not finding them) — same cache the UI heatmap reads every 5s.${RESET}"
 echo
 if [[ $PAUSE -eq 1 ]]; then
     echo "${BOLD}${FG_YELLOW}Press [Enter] to begin${RESET}  ${FG_TEXT}(Ctrl-C to abort)${RESET}"
@@ -400,7 +403,7 @@ timed_get_json "http://localhost:8181/api/v3/engine/pack_health?pack_id=pack-0" 
 close_step
 
 # ── LVC ──────────────────────────────────────────────────────────────────
-step "Last Value Cache — 768 cells, sub-ms response"
+step "Last Value Cache — in-memory, ~5-20 ms for the full 768-row scan"
 note "Read via the table-valued function last_cache('cell_readings','cell_last')."
 cmd "SELECT COUNT(*) FROM last_cache('cell_readings', 'cell_last')"
 echo "${FG_GREY}│${RESET}"

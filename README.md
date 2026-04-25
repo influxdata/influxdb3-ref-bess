@@ -27,7 +27,11 @@ The thermal-runaway scenario in the demo proves the WAL trigger is real: alert r
 
 ### ⬢ Last Value Cache + Distinct Value Cache — table-valued SQL functions
 
-Sub-millisecond per-cell lookups regardless of how much history exists:
+The LVC keeps the latest value for each unique tag set in memory. A
+single-row lookup is sub-millisecond; the full 768-row scan in this demo
+runs in **5–20 ms** — roughly an order of magnitude faster than running the
+equivalent `ORDER BY time DESC LIMIT 768` against the underlying
+`cell_readings` table, and the cost stays flat as history grows.
 
 ```sql
 SELECT pack_id, module_id, cell_id, voltage, temperature_c
@@ -134,7 +138,7 @@ What you see at each step. The `[script]`/`[ui]`/`[sim]`/`[db]` columns map to t
 | 7 | `[script]` → `[sim]` → `[db]` | Fire `thermal_runaway` | Runs a one-shot scenario container that writes 80 °C cell readings; the **WAL trigger inside `[db]`** writes alert rows. |
 | 8 | `[script]` → `[db]` | Show alerts | `influxdb3 query` — prints the 5 rows the **plugin** wrote, not the simulator. |
 | 9 | `[script]` → `[db]` | Call the Request trigger | `curl /api/v3/engine/pack_health` — JSON served from `request_pack_health.py` running inside `[db]`. |
-| 10 | `[script]` → `[db]` | LVC count | `SELECT * FROM last_cache(...)` — 768 rows, sub-ms. Same cache the UI heatmap reads every 5s. |
+| 10 | `[script]` → `[db]` | LVC count | `SELECT COUNT(*) FROM last_cache(...)` — single value, in-memory, ~5 ms. Same cache the UI heatmap reads every 5s (full 768-row scan, ~5–20 ms). |
 
 Flags:
 - `--fresh` — `make clean && rm .env` first; forces full validation flow.

@@ -89,8 +89,12 @@ themselves are idempotent: safe to restart, no state stored outside InfluxDB.
   the table-valued function `last_cache('cell_readings', 'cell_last')`.
   Returns exactly one row per unique tag set with the latest field values —
   768 rows/poll at default scale for this repo. Used by the UI's cell-heatmap
-  query; far cheaper than scanning `cell_readings` with `ORDER BY time DESC`
-  because the cache is maintained in-memory as writes land.
+  query. The cache lives in memory and is updated as writes land, so cost
+  stays flat as `cell_readings` grows. A single-row lookup is sub-millisecond;
+  materializing all 768 rows for the heatmap measures ~5–20 ms (cost is
+  serializing the result, not finding it). Compare to the equivalent
+  `SELECT … FROM cell_readings ORDER BY time DESC` against the underlying
+  table, which scans recent data and runs an order of magnitude slower.
 
   ```sql
   SELECT pack_id, module_id, cell_id, voltage, temperature_c
