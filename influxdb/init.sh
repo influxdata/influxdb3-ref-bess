@@ -80,24 +80,32 @@ ensure_database() {
     idempotent "database ${INFLUX_DB}" create database "${INFLUX_DB}"
 }
 
-# Last/Distinct caches and the WAL trigger spec reference `cell_readings` by
-# name and require it to EXIST at create time. On a fresh data volume, the
-# simulator hasn't written yet, so the table doesn't exist. Seed it with one
-# sentinel row at timestamp 1ns (i.e. 1970-01-01 — well outside any
-# recent-time window query the UI runs) using a tag set the simulator never
-# emits, so the row is invisible to normal queries.
-ensure_cell_readings_table() {
+# Caches, triggers, and several UI queries reference tables by name and
+# require them to EXIST at query/create time. On a fresh data volume the
+# simulator hasn't written cell_readings yet, the WAL plugin hasn't written
+# alerts yet, etc. Seed each with one sentinel row at timestamp 1 ns
+# (1970-01-01 — outside every recent-time window the UI queries) using tag
+# sets the simulator/plugins never emit, so the rows are invisible to
+# normal queries.
+ensure_seed_tables() {
     local token
     token=$(read_token_json "${TOKEN_FILE}")
-    local lp='cell_readings,site=__init,pack_id=__init,module_id=__init,cell_id=__init voltage=0,temperature_c=0 1'
+    local seeds=(
+        'cell_readings,site=__init,pack_id=__init,module_id=__init,cell_id=__init voltage=0,temperature_c=0 1'
+        'pack_readings,site=__init,pack_id=__init current_a=0,soc=0,soh=0 1'
+        'inverter_readings,site=__init power_kw=0 1'
+        'alerts,source=__init,severity=__init,pack_id=__init reason="__init",value=0 1'
+    )
+    local body
+    body=$(printf '%s\n' "${seeds[@]}")
     if curl -sf -X POST \
             "${INFLUX_HOST}/api/v3/write_lp?db=${INFLUX_DB}&precision=nanosecond" \
             -H "Authorization: Bearer ${token}" \
             -H "Content-Type: text/plain" \
-            --data "${lp}" >/dev/null 2>&1; then
-        log "seeded cell_readings with sentinel row (so caches/triggers can attach)"
+            --data "${body}" >/dev/null 2>&1; then
+        log "seeded cell_readings + pack_readings + inverter_readings + alerts"
     else
-        log "sentinel write failed (may already be seeded); continuing"
+        log "sentinel writes may have failed (table-already-exists is fine); continuing"
     fi
 }
 
@@ -145,7 +153,7 @@ main() {
     wait_for_api
     ensure_token
     ensure_database
-    ensure_cell_readings_table
+    ensure_seed_tables
     ensure_caches
     ensure_triggers
     log "initialization complete"

@@ -76,6 +76,9 @@ templates = Jinja2Templates(directory="ui/templates")
 _client = _HttpClient(INFLUX_URL, INFLUX_TOKEN)
 _queries = Queries(_client, database=INFLUX_DB)
 
+# Cache-bust local CSS/JS — recomputed on container start (each `make up`).
+_ASSET_VERSION = str(int(time.time()))
+
 
 @app.get("/", response_class=HTMLResponse)
 def overview(request: Request) -> HTMLResponse:
@@ -86,6 +89,7 @@ def overview(request: Request) -> HTMLResponse:
             "poll_kpi_ms": int(os.environ.get("UI_POLL_KPI_MS", "2000")),
             "poll_chart_ms": int(os.environ.get("UI_POLL_CHART_MS", "5000")),
             "poll_state_ms": int(os.environ.get("UI_POLL_STATE_MS", "1000")),
+            "asset_version": _ASSET_VERSION,
         },
     )
 

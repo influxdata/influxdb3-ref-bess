@@ -77,15 +77,24 @@ class Queries:
     def _query_parallel(self, sqls: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         """Fan out a dict of named SQLs across the pool; return {name: rows}.
 
-        Each worker also records (name, elapsed_ms) into the request's
-        shared timings list so the route can surface per-query latency.
+        Each worker times its call and appends (name, elapsed_ms) to the
+        request's shared timings list. Per-query exceptions (e.g. a 4xx
+        from a missing table on first boot before the simulator/plugins
+        have written) are CAUGHT and logged — the failing query yields
+        an empty list, every other query in the batch still gets through.
         """
+        import logging
+
         handle = self._timings_handle()
+        log = logging.getLogger("ui.queries")
 
         def _run(name: str, sql: str) -> list[dict[str, Any]]:
             t0 = time.perf_counter()
             try:
                 return self._client.query(sql, self._db)
+            except Exception as e:  # noqa: BLE001
+                log.warning("query %r failed: %s", name, e)
+                return []
             finally:
                 if handle is not None:
                     timings_list, lock = handle
@@ -102,6 +111,9 @@ class Queries:
             self._query_one("SELECT …")               # name = "query"
             self._query_one("alerts", "SELECT …")     # name = "alerts"
         """
+        import logging
+
+        log = logging.getLogger("ui.queries")
         if sql is None:
             sql, name = name_or_sql, "query"
         else:
@@ -110,6 +122,9 @@ class Queries:
         t0 = time.perf_counter()
         try:
             return self._client.query(sql, self._db)
+        except Exception as e:  # noqa: BLE001
+            log.warning("query %r failed: %s", name, e)
+            return []
         finally:
             if handle is not None:
                 timings_list, lock = handle

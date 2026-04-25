@@ -10,8 +10,11 @@
   <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500&display=swap">
 
+  {#- Cache-bust local assets with the container's start time so a `make up`
+      always serves a fresh copy without manual hard-reload. The variable is
+      injected by the route handler. -#}
   <link rel="stylesheet" href="/static/uplot.min.css">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/uplot.min.js" defer></script>
 </head>
