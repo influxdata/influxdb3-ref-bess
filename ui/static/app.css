@@ -907,20 +907,175 @@ main.console-main {
   border-color: var(--phosphor);
   box-shadow: 0 0 0 1px var(--phosphor-dim);
 }
-.diagnostics-panel pre {
+.diagnostics-panel #pack-health-output {
   background: var(--bg-well);
   border: 1px solid var(--border);
-  color: var(--phosphor);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 12px 14px;
   border-radius: 2px;
-  overflow: auto;
+  padding: 14px 16px;
   min-height: 120px;
   margin: 0;
-  text-shadow: 0 0 4px rgba(57,255,136,0.25);
-  line-height: 1.5;
 }
+
+.pe-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-faint);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pe-status code {
+  color: var(--cyan);
+  background: transparent;
+  font-size: inherit;
+}
+.pe-status.pe-ok    { color: var(--phosphor); }
+.pe-status.pe-error { color: var(--red-alert); }
+.pe-elapsed {
+  margin-left: auto;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-pack-id {
+  font-family: var(--font-display, var(--font-mono));
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.18em;
+  margin-bottom: 10px;
+}
+
+.pe-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.pe-stat {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  border-radius: 2px;
+}
+.pe-stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+}
+.pe-stat-value {
+  font-family: var(--font-display, var(--font-mono));
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--phosphor);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.pe-stat-value .pe-unit {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-left: 4px;
+  letter-spacing: 0.08em;
+}
+.pe-stat-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-faint);
+  margin-bottom: 14px;
+  text-align: right;
+}
+
+.pe-alert {
+  background: rgba(255, 62, 77, 0.06);
+  border-left: 3px solid var(--red-alert);
+  padding: 10px 14px;
+  border-radius: 2px;
+  margin-bottom: 12px;
+}
+.pe-alert.pe-alert-warn {
+  background: rgba(255, 187, 51, 0.06);
+  border-left-color: var(--amber);
+}
+.pe-alert.pe-alert-info {
+  background: rgba(64, 208, 255, 0.05);
+  border-left-color: var(--cyan);
+}
+.pe-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--red-alert);
+}
+.pe-alert.pe-alert-warn .pe-alert-head { color: var(--amber); }
+.pe-alert.pe-alert-info .pe-alert-head { color: var(--cyan); }
+.pe-alert-body {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  margin-top: 5px;
+}
+.pe-alert-body .pe-alert-reason { color: var(--red-alert); font-weight: 500; }
+.pe-alert.pe-alert-warn .pe-alert-body .pe-alert-reason { color: var(--amber); }
+.pe-alert.pe-alert-info .pe-alert-body .pe-alert-reason { color: var(--cyan); }
+.pe-alert-body .pe-alert-time { color: var(--text-faint); margin-left: auto; }
+
+.pe-no-alert {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  padding: 10px 14px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed var(--border);
+  border-radius: 2px;
+  margin-bottom: 12px;
+}
+
+.pe-raw {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-top: 6px;
+}
+.pe-raw summary {
+  color: var(--text-faint);
+  cursor: pointer;
+  letter-spacing: 0.1em;
+  padding: 4px 0;
+  user-select: none;
+}
+.pe-raw summary:hover { color: var(--cyan); }
+.pe-raw summary code {
+  color: var(--cyan);
+  background: transparent;
+}
+.pe-raw pre {
+  background: #0d1117;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 10px 12px;
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: auto;
+  max-height: 280px;
+  text-shadow: none;
+}
+
 .diagnostics-panel .endpoint {
   margin-left: auto;
   font-family: var(--font-mono);

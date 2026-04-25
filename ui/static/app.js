@@ -139,16 +139,113 @@ window.bess = (function () {
 
   // ---- Request trigger call ------------------------------------
 
+  function escapeHtml(s) {
+    return String(s).replace(/[<>&"]/g, (c) => ({"<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;"}[c]));
+  }
+
+  function fmtRelative(nsOrSec) {
+    if (nsOrSec == null) return "—";
+    // accept ns (>1e15), µs (>1e12), ms, or s
+    let ms;
+    if (nsOrSec > 1e15) ms = nsOrSec / 1e6;
+    else if (nsOrSec > 1e12) ms = nsOrSec / 1e3;
+    else if (nsOrSec > 1e10) ms = nsOrSec;
+    else ms = nsOrSec * 1000;
+    const dt = (Date.now() - ms) / 1000;
+    if (dt < 1) return "just now";
+    if (dt < 60) return `${dt.toFixed(0)}s ago`;
+    if (dt < 3600) return `${(dt / 60).toFixed(0)}m ago`;
+    return `${(dt / 3600).toFixed(1)}h ago`;
+  }
+
   async function callPackHealth(packId) {
-    const pre = document.getElementById("pack-health-output");
-    if (pre) pre.textContent = "> querying /api/v3/engine/pack_health ...";
+    const out = document.getElementById("pack-health-output");
+    if (!out) return;
+    out.innerHTML =
+      '<div class="pe-status">&rarr; calling <code>/api/v3/engine/pack_health</code>&hellip;</div>';
+
+    const t0 = performance.now();
+    let resp, json, err;
     try {
-      const r = await fetch(`/api/pack_health?pack_id=${encodeURIComponent(packId)}`);
-      const j = await r.json();
-      if (pre) pre.textContent = "> 200 OK\n\n" + JSON.stringify(j, null, 2);
+      resp = await fetch(`/api/pack_health?pack_id=${encodeURIComponent(packId)}`);
+      json = await resp.json();
     } catch (e) {
-      if (pre) pre.textContent = "> ERROR\n\n" + String(e);
+      err = e;
     }
+    const elapsed = performance.now() - t0;
+
+    if (err || !resp || !resp.ok) {
+      const msg = err ? err.message : `${resp.status} ${resp.statusText || ""}`;
+      out.innerHTML =
+        `<div class="pe-status pe-error">&times; ${escapeHtml(msg)} ` +
+        `<span class="pe-elapsed">${elapsed.toFixed(1)} ms</span></div>` +
+        (json
+          ? `<details class="pe-raw"><summary>raw response</summary>` +
+            `<pre>${escapeHtml(JSON.stringify(json, null, 2))}</pre></details>`
+          : "");
+      return;
+    }
+
+    const body = json.body || {};
+    const latest = body.latest || {};
+    const alert = body.latest_alert;
+    const hasLatest = latest.soc != null || latest.soh != null || latest.current_a != null;
+
+    const parts = [];
+    parts.push(
+      `<div class="pe-status pe-ok">&check; ${resp.status} ${escapeHtml(resp.statusText || "OK")}` +
+        ` <span class="pe-elapsed">${elapsed.toFixed(1)} ms</span></div>`
+    );
+    parts.push(
+      `<div class="pe-pack-id">PACK ${escapeHtml(String(body.pack_id || "?").toUpperCase())}</div>`
+    );
+
+    if (hasLatest) {
+      const soc = latest.soc != null ? (latest.soc * 100).toFixed(1) : "—";
+      const soh = latest.soh != null ? (latest.soh * 100).toFixed(1) : "—";
+      const cur = latest.current_a != null ? latest.current_a.toFixed(1) : "—";
+      parts.push(
+        '<div class="pe-stat-grid">' +
+          `<div class="pe-stat"><div class="pe-stat-label">SoC</div>` +
+          `<div class="pe-stat-value">${soc}<span class="pe-unit">%</span></div></div>` +
+          `<div class="pe-stat"><div class="pe-stat-label">SoH</div>` +
+          `<div class="pe-stat-value">${soh}<span class="pe-unit">%</span></div></div>` +
+          `<div class="pe-stat"><div class="pe-stat-label">CURRENT</div>` +
+          `<div class="pe-stat-value">${cur}<span class="pe-unit">A</span></div></div>` +
+          "</div>"
+      );
+      if (latest.time != null) {
+        parts.push(
+          `<div class="pe-stat-time">latest reading &middot; ${fmtRelative(latest.time)}</div>`
+        );
+      }
+    } else {
+      parts.push('<div class="pe-no-alert">// no recent readings //</div>');
+    }
+
+    if (alert) {
+      const sev = (alert.severity || "warn").toLowerCase();
+      const sevClass = sev === "critical" ? "crit" : sev === "warn" ? "warn" : "info";
+      parts.push(
+        `<div class="pe-alert pe-alert-${sevClass}">` +
+          `<div class="pe-alert-head"><span class="led ${sevClass}"></span>` +
+          `LATEST ALERT &middot; ${escapeHtml(sev.toUpperCase())}</div>` +
+          `<div class="pe-alert-body">` +
+          `<span class="pe-alert-reason">${escapeHtml(alert.reason || "—")}</span>` +
+          `<span class="pe-alert-value">value = ${escapeHtml(String(alert.value ?? "—"))}</span>` +
+          `<span class="pe-alert-time">${fmtRelative(alert.time)}</span>` +
+          `</div></div>`
+      );
+    } else {
+      parts.push('<div class="pe-no-alert">// no alerts on this pack //</div>');
+    }
+
+    parts.push(
+      `<details class="pe-raw"><summary>raw JSON response from <code>request_pack_health.py</code></summary>` +
+        `<pre>${escapeHtml(JSON.stringify(json, null, 2))}</pre></details>`
+    );
+
+    out.innerHTML = parts.join("");
   }
 
   // ---- UTC clock -----------------------------------------------
