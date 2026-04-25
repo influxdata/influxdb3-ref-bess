@@ -28,7 +28,13 @@
   <span>
     {{ cells | length }} CELLS &middot; LVC HIT
     {%- if elapsed_ms is defined and elapsed_ms is not none -%}
-      &middot; <span class="latency-inline">{{ '%.1f' | format(elapsed_ms) }} ms</span>
+      &middot; <span class="latency-inline">
+        {%- if n_queries and n_queries > 1 -%}
+          {{ n_queries }} PARALLEL &middot; {{ '%.1f' | format(elapsed_ms) }} ms
+        {%- else -%}
+          {{ '%.1f' | format(elapsed_ms) }} ms
+        {%- endif -%}
+      </span>
     {%- endif -%}
   </span>
 </div>

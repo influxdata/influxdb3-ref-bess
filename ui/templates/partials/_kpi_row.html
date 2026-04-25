@@ -26,12 +26,20 @@
 {%- set alerts_class = 'crit' if (kpi.alerts_1h or 0) > 5 else ('warn' if (kpi.alerts_1h or 0) > 0 else '') -%}
 {%- set wps = kpi.writes_per_sec or 0 -%}
 
+{%- set timings_sorted = (timings or []) | sort(attribute=1) -%}
+{%- set t_min = timings_sorted[0][1] if timings_sorted else 0 -%}
+{%- set t_max = timings_sorted[-1][1] if timings_sorted else 0 -%}
+
 <div class="kpi info">
   <div class="label"><span class="led info"></span>INGEST</div>
   <div class="value tab-nums">{{ '%.0f' | format(wps) }}<span class="unit">pts/s</span></div>
   <div class="latency">
     {%- if elapsed_ms is defined and elapsed_ms is not none -%}
-      query {{ '%.1f' | format(elapsed_ms) }} ms
+      {%- if n_queries and n_queries > 1 -%}
+        {{ n_queries }} parallel &middot; {{ '%.0f' | format(elapsed_ms) }} ms
+      {%- else -%}
+        query &middot; {{ '%.1f' | format(elapsed_ms) }} ms
+      {%- endif -%}
     {%- endif -%}
   </div>
 </div>
@@ -65,3 +73,28 @@
   <div class="value tab-nums">{{ kpi.alerts_1h or 0 }}</div>
   {{ sparkline(sparks.alerts) }}
 </div>
+
+{# -- per-query latency breakdown — proves the parallelism is real. ----- #}
+{%- if timings -%}
+<div class="kpi-breakdown">
+  <div class="kpi-breakdown-head">
+    <span class="kbd-label">QUERY LATENCY &middot; SERVER-SIDE</span>
+    <span class="kbd-summary">
+      {{ n_queries }} PARALLEL &middot; min {{ '%.1f' | format(t_min) }} ms
+      &middot; max {{ '%.1f' | format(t_max) }} ms
+      &middot; wall {{ '%.1f' | format(elapsed_ms) }} ms
+    </span>
+  </div>
+  <div class="kbd-bars">
+    {%- set scale = t_max if t_max > 0 else 1.0 -%}
+    {%- for name, ms in timings | sort(attribute=1, reverse=True) -%}
+      {%- set pct = (ms / scale) * 100 -%}
+      <div class="kbd-row">
+        <span class="kbd-name">{{ name }}</span>
+        <span class="kbd-bar"><span class="kbd-fill" style="width: {{ '%.1f' | format(pct) }}%"></span></span>
+        <span class="kbd-ms tab-nums">{{ '%.1f' | format(ms) }} ms</span>
+      </div>
+    {%- endfor -%}
+  </div>
+</div>
+{%- endif -%}

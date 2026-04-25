@@ -12,6 +12,9 @@ InfluxDB 3 — read this file to see what the domain cares about.
 from __future__ import annotations
 
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 _SAFE_PACK_ID = re.compile(r"^pack-\d{1,4}$")
@@ -29,32 +32,108 @@ class _ClientLike(Protocol):
 
 
 class Queries:
-    """All UI queries. Pass in any object with `.query(sql, database)`."""
+    """All UI queries. Pass in any object with `.query(sql, database)`.
 
-    def __init__(self, client: _ClientLike, database: str) -> None:
+    Multi-query methods (kpi_summary, kpi_sparklines, site_state, …) fan out
+    their work across a thread pool so the route's wall-clock latency is the
+    SLOWEST round-trip, not the sum. Per-route query counts are tracked in a
+    thread-local that the route reads via `queries_executed()` for display.
+    """
+
+    def __init__(self, client: _ClientLike, database: str, max_workers: int = 12) -> None:
         self._client = client
         self._db = database
+        self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ui-query")
+        self._tl = threading.local()
+
+    # ── per-request query tracking ───────────────────────────────────────
+    # The route thread starts a request via begin(), then dispatches multi-
+    # query work into the pool's worker threads. Each worker times its own
+    # call and appends (name, elapsed_ms) to a request-scoped shared list
+    # under a lock. After futures.result() returns, the route reads the
+    # list back and surfaces per-query timings to the template.
+
+    def begin(self) -> None:
+        """Reset per-request timing tracking. Call at route entry."""
+        self._tl.timings = []
+        self._tl.lock = threading.Lock()
+
+    def queries_executed(self) -> int:
+        return len(getattr(self._tl, "timings", []))
+
+    def query_timings(self) -> list[tuple[str, float]]:
+        """Per-query (name, elapsed_ms) tuples for the current request."""
+        return list(getattr(self._tl, "timings", []))
+
+    def _timings_handle(self) -> tuple[list, threading.Lock] | None:
+        """Capture the route thread's timings list+lock so workers can append."""
+        timings = getattr(self._tl, "timings", None)
+        lock = getattr(self._tl, "lock", None)
+        if timings is None or lock is None:
+            return None
+        return timings, lock
+
+    # ── parallel query helper ────────────────────────────────────────────
+    def _query_parallel(self, sqls: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
+        """Fan out a dict of named SQLs across the pool; return {name: rows}.
+
+        Each worker also records (name, elapsed_ms) into the request's
+        shared timings list so the route can surface per-query latency.
+        """
+        handle = self._timings_handle()
+
+        def _run(name: str, sql: str) -> list[dict[str, Any]]:
+            t0 = time.perf_counter()
+            try:
+                return self._client.query(sql, self._db)
+            finally:
+                if handle is not None:
+                    timings_list, lock = handle
+                    with lock:
+                        timings_list.append((name, (time.perf_counter() - t0) * 1000.0))
+
+        futures = {name: self._pool.submit(_run, name, sql) for name, sql in sqls.items()}
+        return {name: fut.result() for name, fut in futures.items()}
+
+    def _query_one(self, name_or_sql: str, sql: str | None = None) -> list[dict[str, Any]]:
+        """Single-query helper. Records (name, elapsed_ms) for the request.
+
+        Two call shapes:
+            self._query_one("SELECT …")               # name = "query"
+            self._query_one("alerts", "SELECT …")     # name = "alerts"
+        """
+        if sql is None:
+            sql, name = name_or_sql, "query"
+        else:
+            name = name_or_sql
+        handle = self._timings_handle()
+        t0 = time.perf_counter()
+        try:
+            return self._client.query(sql, self._db)
+        finally:
+            if handle is not None:
+                timings_list, lock = handle
+                with lock:
+                    timings_list.append((name, (time.perf_counter() - t0) * 1000.0))
 
     # ------------------------------------------------------------------ KPIs
 
     def writes_per_second(self, window_s: int = 10) -> float:
         """Live ingest rate — total points/sec across all simulator tables.
 
-        Used by: /partials/kpi_row (INGEST tile).
+        Used by: /partials/kpi_row (INGEST tile, called inside kpi_summary).
         Why: shows the live write pressure on the database. Key proof point
         of the demo — 'this dashboard you're looking at is fed by ~N
         thousand points per second flowing in right now'.
 
-        Implementation note: only counts `cell_readings` (the dominant table
-        — ~99.4% of total throughput at default scale: 768 cells vs 4 packs +
-        1 inverter per tick). Scaling up by ~1.006 keeps the displayed
-        number truthful without burning two extra round-trips on the hot
-        path of every KPI poll.
+        Only counts `cell_readings` (the dominant table — ~99.4% of total
+        throughput: 768 cells vs 4 packs + 1 inverter per tick). Scales up
+        by ~1.006 to stay truthful without an extra round-trip.
         """
-        rows = self._client.query(
+        rows = self._query_one(
+            "writes_10s",
             f"SELECT COUNT(*) AS n FROM cell_readings "
             f"WHERE time >= NOW() - INTERVAL '{int(window_s)} seconds'",
-            database=self._db,
         )
         if not rows or rows[0].get("n") is None:
             return 0.0
@@ -62,36 +141,46 @@ class Queries:
         return cells_per_s * 1.006
 
     def kpi_summary(self) -> dict[str, Any]:
-        """Top KPI row: avg_soc, avg_soh, total_power_kw, pack_count, alerts_1h.
+        """Top KPI row: SoC, SoH, inverter kW, hottest cell, lowest cell V,
+        alerts/h, writes/sec.
 
         Used by: /partials/kpi_row.
-        Why: one-shot health snapshot suitable for a 2-second poll.
+        Why: one-shot health snapshot suitable for a 2-second poll. The five
+        SQL queries below run **in parallel** via the thread pool, so the
+        route latency is the slowest single query, not their sum.
         """
-        pack_rows = self._client.query(
-            "SELECT AVG(soc) AS avg_soc, AVG(soh) AS avg_soh, "
-            "COUNT(DISTINCT pack_id) AS pack_count "
-            "FROM pack_readings WHERE time >= NOW() - INTERVAL '5 minutes'",
-            database=self._db,
+        sqls = {
+            "pack": (
+                "SELECT AVG(soc) AS avg_soc, AVG(soh) AS avg_soh, "
+                "COUNT(DISTINCT pack_id) AS pack_count "
+                "FROM pack_readings WHERE time >= NOW() - INTERVAL '5 minutes'"
+            ),
+            "inverter": (
+                "SELECT AVG(power_kw) AS total_power_kw "
+                "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'"
+            ),
+            "alerts": (
+                "SELECT COUNT(*) AS alert_count_1h FROM alerts "
+                "WHERE time >= NOW() - INTERVAL '1 hour'"
+            ),
+            "cell_temp": (
+                "SELECT MAX(temperature_c) AS hottest, MIN(voltage) AS lowest_v "
+                "FROM last_cache('cell_readings', 'cell_last')"
+            ),
+            "writes": (
+                "SELECT COUNT(*) AS n FROM cell_readings "
+                "WHERE time >= NOW() - INTERVAL '10 seconds'"
+            ),
+        }
+        r = self._query_parallel(sqls)
+        p = r["pack"][0] if r["pack"] else {"avg_soc": None, "avg_soh": None, "pack_count": 0}
+        inv = r["inverter"][0] if r["inverter"] else {"total_power_kw": None}
+        a = r["alerts"][0] if r["alerts"] else {"alert_count_1h": 0}
+        c = r["cell_temp"][0] if r["cell_temp"] else {"hottest": None, "lowest_v": None}
+        n_writes = (
+            int(r["writes"][0]["n"]) if r["writes"] and r["writes"][0].get("n") is not None else 0
         )
-        inverter_rows = self._client.query(
-            "SELECT AVG(power_kw) AS total_power_kw "
-            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
-            database=self._db,
-        )
-        alert_rows = self._client.query(
-            "SELECT COUNT(*) AS alert_count_1h FROM alerts WHERE time >= NOW() - INTERVAL '1 hour'",
-            database=self._db,
-        )
-        cell_temp_rows = self._client.query(
-            "SELECT MAX(temperature_c) AS hottest, MIN(voltage) AS lowest_v "
-            "FROM last_cache('cell_readings', 'cell_last')",
-            database=self._db,
-        )
-        p = pack_rows[0] if pack_rows else {"avg_soc": None, "avg_soh": None, "pack_count": 0}
-        inv = inverter_rows[0] if inverter_rows else {"total_power_kw": None}
-        a = alert_rows[0] if alert_rows else {"alert_count_1h": 0}
-        c = cell_temp_rows[0] if cell_temp_rows else {"hottest": None, "lowest_v": None}
-        wps = self.writes_per_second(window_s=10)
+        wps = (n_writes / 10.0) * 1.006
         return {**p, **inv, **c, "alerts_1h": a["alert_count_1h"], "writes_per_sec": wps}
 
     def kpi_sparklines(self) -> dict[str, list[float]]:
@@ -101,40 +190,45 @@ class Queries:
         Used by: /partials/kpi_row (inline SVG sparklines).
         Why: context beats a single number — even a 10-point sparkline tells
         the operator "trending up / down / flat" at a glance.
+
+        Four SQL queries run **in parallel** via the thread pool.
         """
-        pack = self._client.query(
-            "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(soc) AS v "
-            "FROM pack_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
-            "GROUP BY 1 ORDER BY 1",
-            database=self._db,
-        )
-        inv = self._client.query(
-            "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(power_kw) AS v "
-            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
-            "GROUP BY 1 ORDER BY 1",
-            database=self._db,
-        )
-        hot = self._client.query(
-            "SELECT date_bin(INTERVAL '1 minute', time) AS t, MAX(temperature_c) AS v "
-            "FROM cell_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
-            "GROUP BY 1 ORDER BY 1",
-            database=self._db,
-        )
-        alerts = self._client.query(
-            "SELECT date_bin(INTERVAL '1 minute', time) AS t, COUNT(*) AS v "
-            "FROM alerts WHERE time >= NOW() - INTERVAL '15 minutes' "
-            "GROUP BY 1 ORDER BY 1",
-            database=self._db,
-        )
+        sqls = {
+            "spark_soc": (
+                "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(soc) AS v "
+                "FROM pack_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
+                "GROUP BY 1 ORDER BY 1"
+            ),
+            "spark_power": (
+                "SELECT date_bin(INTERVAL '1 minute', time) AS t, AVG(power_kw) AS v "
+                "FROM inverter_readings WHERE time >= NOW() - INTERVAL '15 minutes' "
+                "GROUP BY 1 ORDER BY 1"
+            ),
+            # Tighter window + coarser bins keep the row count modest. At
+            # default scale `cell_readings` 15-min sparkline = ~345k rows
+            # scanned (~700 ms alone) — single-handedly defeats parallelism.
+            # 5 min × 30 s bins = ~115k rows (~200 ms).
+            "spark_hottest": (
+                "SELECT date_bin(INTERVAL '30 seconds', time) AS t, MAX(temperature_c) AS v "
+                "FROM cell_readings WHERE time >= NOW() - INTERVAL '5 minutes' "
+                "GROUP BY 1 ORDER BY 1"
+            ),
+            "spark_alerts": (
+                "SELECT date_bin(INTERVAL '1 minute', time) AS t, COUNT(*) AS v "
+                "FROM alerts WHERE time >= NOW() - INTERVAL '15 minutes' "
+                "GROUP BY 1 ORDER BY 1"
+            ),
+        }
+        r = self._query_parallel(sqls)
 
         def _series(rows: list[dict[str, Any]]) -> list[float]:
-            return [float(r["v"]) if r.get("v") is not None else 0.0 for r in rows]
+            return [float(x["v"]) if x.get("v") is not None else 0.0 for x in rows]
 
         return {
-            "soc": _series(pack),
-            "power": _series(inv),
-            "hottest": _series(hot),
-            "alerts": _series(alerts),
+            "soc": _series(r["spark_soc"]),
+            "power": _series(r["spark_power"]),
+            "hottest": _series(r["spark_hottest"]),
+            "alerts": _series(r["spark_alerts"]),
         }
 
     # ------------------------------------------------------------- Site state
@@ -152,24 +246,25 @@ class Queries:
           - critical alerts in the last 5 minutes override mode to ALARM
           - |current| below a dead-band is IDLE
         """
-        cur_rows = self._client.query(
-            "SELECT AVG(current_a) AS avg_cur, SUM(current_a) AS sum_cur, "
-            "COUNT(DISTINCT pack_id) AS n_packs "
-            "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
-            database=self._db,
-        )
-        inv_rows = self._client.query(
-            "SELECT AVG(power_kw) AS power_kw "
-            "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'",
-            database=self._db,
-        )
-        alert_rows = self._client.query(
-            "SELECT severity, COUNT(*) AS n FROM alerts "
-            "WHERE time >= NOW() - INTERVAL '5 minutes' GROUP BY severity",
-            database=self._db,
-        )
-        cur = cur_rows[0] if cur_rows else {"avg_cur": 0.0, "sum_cur": 0.0, "n_packs": 0}
-        inv = inv_rows[0] if inv_rows else {"power_kw": 0.0}
+        sqls = {
+            "cur": (
+                "SELECT AVG(current_a) AS avg_cur, SUM(current_a) AS sum_cur, "
+                "COUNT(DISTINCT pack_id) AS n_packs "
+                "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds'"
+            ),
+            "inv": (
+                "SELECT AVG(power_kw) AS power_kw "
+                "FROM inverter_readings WHERE time >= NOW() - INTERVAL '30 seconds'"
+            ),
+            "alerts": (
+                "SELECT severity, COUNT(*) AS n FROM alerts "
+                "WHERE time >= NOW() - INTERVAL '5 minutes' GROUP BY severity"
+            ),
+        }
+        r = self._query_parallel(sqls)
+        cur = r["cur"][0] if r["cur"] else {"avg_cur": 0.0, "sum_cur": 0.0, "n_packs": 0}
+        inv = r["inv"][0] if r["inv"] else {"power_kw": 0.0}
+        alert_rows = r["alerts"]
         avg_cur = float(cur.get("avg_cur") or 0.0)
         sum_cur = float(cur.get("sum_cur") or 0.0)
         n_packs = int(cur.get("n_packs") or 0)
@@ -213,22 +308,26 @@ class Queries:
           - last_cache('cell_readings')   → per-pack max temp, min voltage
           - alerts (15 min)               → per-pack alert counts
         """
-        pack_rows = self._client.query(
-            "SELECT pack_id, AVG(soc) AS soc, AVG(soh) AS soh, AVG(current_a) AS current_a "
-            "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds' "
-            "GROUP BY pack_id ORDER BY pack_id",
-            database=self._db,
-        )
-        cell_rows = self._client.query(
-            "SELECT pack_id, MAX(temperature_c) AS max_t, MIN(voltage) AS min_v "
-            "FROM last_cache('cell_readings', 'cell_last') GROUP BY pack_id ORDER BY pack_id",
-            database=self._db,
-        )
-        alert_rows = self._client.query(
-            "SELECT pack_id, severity, COUNT(*) AS n FROM alerts "
-            "WHERE time >= NOW() - INTERVAL '15 minutes' GROUP BY pack_id, severity",
-            database=self._db,
-        )
+        sqls = {
+            "pack": (
+                "SELECT pack_id, AVG(soc) AS soc, AVG(soh) AS soh, AVG(current_a) AS current_a "
+                "FROM pack_readings WHERE time >= NOW() - INTERVAL '30 seconds' "
+                "GROUP BY pack_id ORDER BY pack_id"
+            ),
+            "cell": (
+                "SELECT pack_id, MAX(temperature_c) AS max_t, MIN(voltage) AS min_v "
+                "FROM last_cache('cell_readings', 'cell_last') "
+                "GROUP BY pack_id ORDER BY pack_id"
+            ),
+            "alerts": (
+                "SELECT pack_id, severity, COUNT(*) AS n FROM alerts "
+                "WHERE time >= NOW() - INTERVAL '15 minutes' GROUP BY pack_id, severity"
+            ),
+        }
+        r = self._query_parallel(sqls)
+        pack_rows = r["pack"]
+        cell_rows = r["cell"]
+        alert_rows = r["alerts"]
 
         cell_by_pack = {r["pack_id"]: r for r in cell_rows}
         alerts_by_pack: dict[str, dict[str, int]] = {}
@@ -287,7 +386,7 @@ class Queries:
             f"FROM cell_readings WHERE pack_id = '{pid}' "
             f"AND time >= NOW() - INTERVAL '{win}' GROUP BY 1 ORDER BY 1"
         )
-        return self._client.query(sql, database=self._db)
+        return self._query_one(sql)
 
     def pack_max_cell_temperature(self, pack_id: str, window: str = "5m") -> list[dict[str, Any]]:
         """Max cell temperature per minute per pack, over the window.
@@ -302,7 +401,7 @@ class Queries:
             f"FROM cell_readings WHERE pack_id = '{pid}' "
             f"AND time >= NOW() - INTERVAL '{win}' GROUP BY 1 ORDER BY 1"
         )
-        return self._client.query(sql, database=self._db)
+        return self._query_one(sql)
 
     def inverter_power(self, window: str = "30m") -> list[dict[str, Any]]:
         """Inverter power trace (kW) over the window.
@@ -316,7 +415,7 @@ class Queries:
             f"FROM inverter_readings WHERE time >= NOW() - INTERVAL '{win}' "
             "GROUP BY 1 ORDER BY 1"
         )
-        return self._client.query(sql, database=self._db)
+        return self._query_one(sql)
 
     # ------------------------------------------------------------------ Heatmap
 
@@ -343,7 +442,7 @@ class Queries:
             f"FROM last_cache('cell_readings', 'cell_last') {where} "
             "ORDER BY pack_id, module_id, cell_id"
         )
-        return self._client.query(sql, database=self._db)
+        return self._query_one(sql)
 
     # ------------------------------------------------------------------ Alerts
 
@@ -358,7 +457,7 @@ class Queries:
             "SELECT time, reason, severity, pack_id, value "
             f"FROM alerts ORDER BY time DESC LIMIT {int(limit)}"
         )
-        return self._client.query(sql, database=self._db)
+        return self._query_one(sql)
 
 
 _SAFE_WINDOW = re.compile(r"^\d{1,3}[smhd]$")

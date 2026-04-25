@@ -20,10 +20,18 @@ from ui.queries import Queries, validate_pack_id
 
 
 def _timed(fn):
-    """Wrap a callable so it returns (result, elapsed_ms_float)."""
+    """Wrap a callable: return (result, elapsed_ms, [(name, ms), ...]).
+
+    Resets the per-request query store via `_queries.begin()` first; reads
+    `query_timings()` afterwards. Threadsafe because Queries tracks state
+    in a per-thread (per-request) container that pool workers append to
+    under a lock.
+    """
+    _queries.begin()
     t0 = time.perf_counter()
     result = fn()
-    return result, (time.perf_counter() - t0) * 1000.0
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return result, elapsed_ms, list(_queries.query_timings())
 
 
 def _read_token() -> str:
@@ -82,49 +90,64 @@ def overview(request: Request) -> HTMLResponse:
     )
 
 
+def _partial_ctx(elapsed_ms: float, timings: list[tuple[str, float]]) -> dict[str, Any]:
+    """Common timing context every partial template gets."""
+    return {
+        "elapsed_ms": elapsed_ms,
+        "n_queries": len(timings),
+        "timings": timings,  # list of (name, ms) tuples
+    }
+
+
 @app.get("/partials/kpi", response_class=HTMLResponse)
 def partial_kpi(request: Request) -> HTMLResponse:
-    (kpi, sparks), elapsed_ms = _timed(
+    (kpi, sparks), elapsed_ms, timings = _timed(
         lambda: (_queries.kpi_summary(), _queries.kpi_sparklines())
     )
     return templates.TemplateResponse(
         request,
         "partials/_kpi_row.html",
-        {"kpi": kpi, "sparks": sparks, "elapsed_ms": elapsed_ms},
+        {"kpi": kpi, "sparks": sparks, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
 @app.get("/partials/site_state", response_class=HTMLResponse)
 def partial_site_state(request: Request) -> HTMLResponse:
-    state, elapsed_ms = _timed(_queries.site_state)
+    state, elapsed_ms, timings = _timed(_queries.site_state)
     return templates.TemplateResponse(
-        request, "partials/_site_state.html", {"s": state, "elapsed_ms": elapsed_ms}
+        request,
+        "partials/_site_state.html",
+        {"s": state, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
 @app.get("/partials/pack_cards", response_class=HTMLResponse)
 def partial_pack_cards(request: Request) -> HTMLResponse:
-    packs, elapsed_ms = _timed(_queries.per_pack_summary)
+    packs, elapsed_ms, timings = _timed(_queries.per_pack_summary)
     return templates.TemplateResponse(
-        request, "partials/_pack_cards.html", {"packs": packs, "elapsed_ms": elapsed_ms}
+        request,
+        "partials/_pack_cards.html",
+        {"packs": packs, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
 @app.get("/partials/energy_flow", response_class=HTMLResponse)
 def partial_energy_flow(request: Request) -> HTMLResponse:
-    (state, packs), elapsed_ms = _timed(
+    (state, packs), elapsed_ms, timings = _timed(
         lambda: (_queries.site_state(), _queries.per_pack_summary())
     )
     return templates.TemplateResponse(
         request,
         "partials/_energy_flow.html",
-        {"s": state, "packs": packs, "elapsed_ms": elapsed_ms},
+        {"s": state, "packs": packs, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
 @app.get("/partials/chart/voltage", response_class=HTMLResponse)
 def partial_chart_voltage(request: Request) -> HTMLResponse:
-    rows, elapsed_ms = _timed(lambda: _queries.pack_min_cell_voltage("pack-0", window="15m"))
+    rows, elapsed_ms, timings = _timed(
+        lambda: _queries.pack_min_cell_voltage("pack-0", window="15m")
+    )
     return _chart_partial(
         request,
         "chart-voltage",
@@ -133,12 +156,15 @@ def partial_chart_voltage(request: Request) -> HTMLResponse:
         [r["min_v"] for r in rows],
         stroke="#39ff88",
         elapsed_ms=elapsed_ms,
+        n_queries=len(timings),
     )
 
 
 @app.get("/partials/chart/temperature", response_class=HTMLResponse)
 def partial_chart_temperature(request: Request) -> HTMLResponse:
-    rows, elapsed_ms = _timed(lambda: _queries.pack_max_cell_temperature("pack-0", window="15m"))
+    rows, elapsed_ms, timings = _timed(
+        lambda: _queries.pack_max_cell_temperature("pack-0", window="15m")
+    )
     return _chart_partial(
         request,
         "chart-temp",
@@ -147,12 +173,13 @@ def partial_chart_temperature(request: Request) -> HTMLResponse:
         [r["max_t"] for r in rows],
         stroke="#ffbb33",
         elapsed_ms=elapsed_ms,
+        n_queries=len(timings),
     )
 
 
 @app.get("/partials/chart/inverter", response_class=HTMLResponse)
 def partial_chart_inverter(request: Request) -> HTMLResponse:
-    rows, elapsed_ms = _timed(lambda: _queries.inverter_power(window="30m"))
+    rows, elapsed_ms, timings = _timed(lambda: _queries.inverter_power(window="30m"))
     return _chart_partial(
         request,
         "chart-inverter",
@@ -161,6 +188,7 @@ def partial_chart_inverter(request: Request) -> HTMLResponse:
         [r["p"] for r in rows],
         stroke="#40d0ff",
         elapsed_ms=elapsed_ms,
+        n_queries=len(timings),
     )
 
 
@@ -170,19 +198,21 @@ def partial_heatmap(request: Request, pack_id: str = "pack-0") -> HTMLResponse:
         validate_pack_id(pack_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    rows, elapsed_ms = _timed(lambda: _queries.cell_heatmap_latest(pack_id=pack_id))
+    rows, elapsed_ms, timings = _timed(lambda: _queries.cell_heatmap_latest(pack_id=pack_id))
     return templates.TemplateResponse(
         request,
         "partials/_heatmap.html",
-        {"cells": rows, "pack_id": pack_id, "elapsed_ms": elapsed_ms},
+        {"cells": rows, "pack_id": pack_id, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
 @app.get("/partials/alerts", response_class=HTMLResponse)
 def partial_alerts(request: Request) -> HTMLResponse:
-    rows, elapsed_ms = _timed(lambda: _queries.recent_alerts(limit=20))
+    rows, elapsed_ms, timings = _timed(lambda: _queries.recent_alerts(limit=20))
     return templates.TemplateResponse(
-        request, "partials/_alerts.html", {"alerts": rows, "elapsed_ms": elapsed_ms}
+        request,
+        "partials/_alerts.html",
+        {"alerts": rows, **_partial_ctx(elapsed_ms, timings)},
     )
 
 
@@ -225,6 +255,7 @@ def _chart_partial(
     values: list,
     stroke: str = "#39ff88",
     elapsed_ms: float | None = None,
+    n_queries: int = 1,
 ) -> HTMLResponse:
     t_seconds = [_to_unix_seconds(t) for t in timestamps]
     v_floats = [float(v) if v is not None else None for v in values]

@@ -10,6 +10,15 @@
   <div class="panel-head">
     ENERGY FLOW &middot; SCHEMATIC
     <span class="tag">[ LIVE &middot; {{ s.mode | upper }} ]</span>
+    {%- if elapsed_ms is defined and elapsed_ms is not none -%}
+    <span class="tag latency-tag">
+      {%- if n_queries and n_queries > 1 -%}
+        [ {{ n_queries }} PARALLEL &middot; {{ '%.1f' | format(elapsed_ms) }} MS ]
+      {%- else -%}
+        [ {{ '%.1f' | format(elapsed_ms) }} MS ]
+      {%- endif -%}
+    </span>
+    {%- endif -%}
   </div>
 
   <svg class="flow-svg" viewBox="0 0 1000 200" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">

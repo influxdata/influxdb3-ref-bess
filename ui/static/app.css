@@ -434,6 +434,75 @@ main.console-main {
   font-size: inherit;
   letter-spacing: inherit;
 }
+.latency-tag {
+  color: var(--cyan) !important;
+}
+
+/* ---------- KPI per-query breakdown -------------------------- */
+
+.kpi-breakdown {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  border: 1px solid #21303a;
+  border-left: 3px solid var(--cyan);
+  border-radius: 2px;
+  padding: 10px 14px;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+}
+.kpi-breakdown-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #21303a;
+}
+.kbd-summary {
+  color: var(--cyan);
+  font-weight: 500;
+}
+.kbd-bars {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+.kbd-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 70px;
+  align-items: center;
+  font-size: 11px;
+  gap: 8px;
+}
+.kbd-name {
+  color: var(--text-faint);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kbd-bar {
+  background: rgba(64, 208, 255, 0.06);
+  height: 10px;
+  border-radius: 1px;
+  overflow: hidden;
+  position: relative;
+}
+.kbd-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(64, 208, 255, 0.5), var(--cyan));
+  transition: width 0.3s ease-out;
+}
+.kbd-ms {
+  color: var(--cyan);
+  font-size: 11px;
+  text-align: right;
+}
 
 /* ---------- Energy flow schematic --------------------------- */
 
