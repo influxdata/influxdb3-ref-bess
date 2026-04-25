@@ -80,6 +80,27 @@ ensure_database() {
     idempotent "database ${INFLUX_DB}" create database "${INFLUX_DB}"
 }
 
+# Last/Distinct caches and the WAL trigger spec reference `cell_readings` by
+# name and require it to EXIST at create time. On a fresh data volume, the
+# simulator hasn't written yet, so the table doesn't exist. Seed it with one
+# sentinel row at timestamp 1ns (i.e. 1970-01-01 — well outside any
+# recent-time window query the UI runs) using a tag set the simulator never
+# emits, so the row is invisible to normal queries.
+ensure_cell_readings_table() {
+    local token
+    token=$(read_token_json "${TOKEN_FILE}")
+    local lp='cell_readings,site=__init,pack_id=__init,module_id=__init,cell_id=__init voltage=0,temperature_c=0 1'
+    if curl -sf -X POST \
+            "${INFLUX_HOST}/api/v3/write_lp?db=${INFLUX_DB}&precision=nanosecond" \
+            -H "Authorization: Bearer ${token}" \
+            -H "Content-Type: text/plain" \
+            --data "${lp}" >/dev/null 2>&1; then
+        log "seeded cell_readings with sentinel row (so caches/triggers can attach)"
+    else
+        log "sentinel write failed (may already be seeded); continuing"
+    fi
+}
+
 ensure_caches() {
     idempotent "last_cache cell_last" create last_cache cell_last \
         --database "${INFLUX_DB}" --table cell_readings
@@ -124,6 +145,7 @@ main() {
     wait_for_api
     ensure_token
     ensure_database
+    ensure_cell_readings_table
     ensure_caches
     ensure_triggers
     log "initialization complete"
