@@ -83,30 +83,32 @@ ensure_database() {
 # Caches, triggers, and several UI queries reference tables by name and
 # require them to EXIST at query/create time. On a fresh data volume the
 # simulator hasn't written cell_readings yet, the WAL plugin hasn't written
-# alerts yet, etc. Seed each with one sentinel row at timestamp 1 ns
-# (1970-01-01 — outside every recent-time window the UI queries) using tag
-# sets the simulator/plugins never emit, so the rows are invisible to
-# normal queries.
-ensure_seed_tables() {
-    local token
-    token=$(read_token_json "${TOKEN_FILE}")
-    local seeds=(
-        'cell_readings,site=__init,pack_id=__init,module_id=__init,cell_id=__init voltage=0,temperature_c=0 1'
-        'pack_readings,site=__init,pack_id=__init current_a=0,soc=0,soh=0 1'
-        'inverter_readings,site=__init power_kw=0 1'
-        'alerts,source=__init,severity=__init,pack_id=__init reason="__init",value=0 1'
-    )
-    local body
-    body=$(printf '%s\n' "${seeds[@]}")
-    if curl -sf -X POST \
-            "${INFLUX_HOST}/api/v3/write_lp?db=${INFLUX_DB}&precision=nanosecond" \
-            -H "Authorization: Bearer ${token}" \
-            -H "Content-Type: text/plain" \
-            --data "${body}" >/dev/null 2>&1; then
-        log "seeded cell_readings + pack_readings + inverter_readings + alerts"
-    else
-        log "sentinel writes may have failed (table-already-exists is fine); continuing"
-    fi
+# alerts yet — so the LVC/DVC creation calls below would fail, and any UI
+# query that runs before the first write would error.
+#
+# Declare the schema explicitly via /api/v3/configure/table (the HTTP endpoint
+# behind `influxdb3 create table`). This is the supported alternative to the
+# old "write a sentinel row at timestamp 1 with tag value __init" trick:
+# tables become real catalog objects with declared tags + field types up
+# front, no fake row to hide from queries, and the LVC/DVC create calls
+# that follow have a target to attach to.
+ensure_tables() {
+    idempotent "table cell_readings" create table cell_readings \
+        --database "${INFLUX_DB}" \
+        --tags site pack_id module_id cell_id \
+        --fields voltage:float64,temperature_c:float64
+    idempotent "table pack_readings" create table pack_readings \
+        --database "${INFLUX_DB}" \
+        --tags site pack_id \
+        --fields current_a:float64,soc:float64,soh:float64
+    idempotent "table inverter_readings" create table inverter_readings \
+        --database "${INFLUX_DB}" \
+        --tags site \
+        --fields power_kw:float64
+    idempotent "table alerts" create table alerts \
+        --database "${INFLUX_DB}" \
+        --tags source severity pack_id \
+        --fields reason:utf8,value:float64
 }
 
 ensure_caches() {
@@ -153,7 +155,7 @@ main() {
     wait_for_api
     ensure_token
     ensure_database
-    ensure_seed_tables
+    ensure_tables
     ensure_caches
     ensure_triggers
     log "initialization complete"

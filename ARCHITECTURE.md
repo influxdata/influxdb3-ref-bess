@@ -84,6 +84,17 @@ themselves are idempotent: safe to restart, no state stored outside InfluxDB.
 
 ## 5. Enterprise features used
 
+- **Explicit table creation** (`/api/v3/configure/table`): `init.sh` declares
+  every BESS table — `cell_readings`, `pack_readings`, `inverter_readings`,
+  `alerts` — up front via the configure-table API (CLI form: `influxdb3
+  create table <name> --database bess --tags ... --fields name:type,...`).
+  This is necessary because the LVC/DVC create calls and the WAL trigger
+  binding all need their target table to exist in the catalog at create
+  time, and on a fresh data volume nothing has been written yet. An older
+  version of `init.sh` worked around this by writing a sentinel row at
+  timestamp `1` with `__init` tag values; pre-creating the table is the
+  supported way to do it. See `influxdb/schema.md` for the full schema and
+  the rationale.
 - **Processing Engine**: three triggers (above).
 - **Last Value Cache** (`cell_last`): configured on `cell_readings`. Read via
   the table-valued function `last_cache('cell_readings', 'cell_last')`.
@@ -223,6 +234,14 @@ See the plan amendments at
 uncovered during Checkpoint #1 and #2 live validation. The most important:
 
 - **`--columns` (plural)** not `--column` for distinct caches.
+- **Pre-create tables before creating caches or trigger bindings.** The
+  LVC/DVC create calls and the WAL trigger's `table:cell_readings` binding
+  fail on a fresh data volume because the table doesn't exist yet. Use
+  `influxdb3 create table` (POST `/api/v3/configure/table`) in `init.sh`
+  to declare each table's tags and field types up front. `--tags` is
+  space-separated (`--tags site pack_id`); `--fields` is comma-separated
+  `name:type` (`--fields voltage:float64,temperature_c:float64`). Valid
+  types: `int64`, `uint64`, `float64`, `utf8`, `bool`.
 - **`curl -s --max-time 2 -o /dev/null /health`** (not `curl -sf`) because the
   Enterprise `/health` endpoint requires auth and returns 401 for unauth'd
   probes.

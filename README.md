@@ -43,6 +43,13 @@ SELECT cell_id FROM distinct_cache('cell_readings', 'cell_id_distinct');
 
 The UI's heatmap polls the LVC every 5 seconds; that's how it stays cheap as the underlying table grows.
 
+The LVC and DVC each need their target table to exist when the cache is
+created. `init.sh` declares every BESS table up front via
+`POST /api/v3/configure/table` (`influxdb3 create table <name> --database
+bess --tags ... --fields name:type,...`) before creating the caches, so a
+fresh data volume can boot from zero into a fully-functional dashboard
+without waiting for the simulator's first write. See `influxdb/schema.md`.
+
 ### ⬢ Offline admin token bootstrap
 
 A production-ready pattern for getting an admin token into a fresh Enterprise server with **no manual setup**:

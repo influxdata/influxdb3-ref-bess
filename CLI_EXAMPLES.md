@@ -72,11 +72,26 @@ Show the Processing Engine triggers registered.
 influxdb3 query --database bess --token $TOKEN "SELECT * FROM system.processing_engine_triggers"
 ```
 
+## create-table
+Declare a table's schema explicitly via `POST /api/v3/configure/table`. Use
+this before creating an LVC/DVC or binding a WAL trigger to a table — the
+cache and trigger create calls fail if the table doesn't exist yet, which
+on a fresh data volume is the default state. `init.sh` does this for every
+BESS table at boot. `--tags` is space-separated; `--fields` is
+comma-separated `name:type` (`int64|uint64|float64|utf8|bool`).
+
+```bash
+influxdb3 create table cell_readings --database bess --token $TOKEN \
+  --tags site pack_id module_id cell_id \
+  --fields voltage:float64,temperature_c:float64
+```
+
 ## lvc-latest
 Latest voltage and temperature per cell via the Last Value Cache. Returns
 exactly one row per (pack, module, cell) tuple — 768 rows at default scale.
 The `last_cache()` function is a table-valued function; args must be
-single-quoted strings.
+single-quoted strings. The cache is created against an existing table —
+see `create-table` above for declaring `cell_readings` first.
 
 ```bash
 influxdb3 query --database bess --token $TOKEN "SELECT pack_id, module_id, cell_id, voltage, temperature_c FROM last_cache('cell_readings', 'cell_last') ORDER BY pack_id, module_id, cell_id LIMIT 10"
