@@ -116,6 +116,22 @@ flowchart LR
 | `FOR_MAINTAINERS.md` | CI license-volume refresh notes. |
 | `scripts/demo.sh` | Scripted end-to-end walk-through (see `make demo`). |
 
+> [!Note]
+> #### InfluxDB 3 Core compatibility
+>
+> This reference architecture targets **InfluxDB 3 Enterprise** for production scaling capability.
+> You can also run it on **InfluxDB 3 Core** without code changes.
+> To run on Core, edit `docker-compose.yml`:
+>
+> 1. Replace `image: influxdb:3-enterprise` with `image: influxdb:3-core`
+> 2. Remove the `INFLUXDB3_ENTERPRISE_LICENSE_EMAIL` and `INFLUXDB3_ENTERPRISE_LICENSE_TYPE` environment variables.
+> 3. Remove `--cluster-id bess` and `--mode all` from the `serve` command.
+>
+> All queries in this repo look back at most 24 hours, which fits inside
+> Core's 72-hour query window. See the
+> [InfluxDB 3 Core documentation](https://docs.influxdata.com/influxdb3/core/)
+> for feature differences.
+  
 ## The fastest path — `make demo`
 
 Runs the whole story as one colored, sectioned terminal walk-through. **Opens
