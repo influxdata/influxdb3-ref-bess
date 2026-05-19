@@ -7,7 +7,7 @@ for 4 battery packs × 192 cells (~2,000 points/sec), runs anomaly detection
 and an HTTP API as Python plugins **inside the database**, and ships a
 control-room dashboard (site-state banner, pack status cards, animated
 energy-flow schematic, pack-tabbed cell heatmap, event log) — all built on
-the `influxdb3` feature set and using InfluxDB 3 Enterprise.
+the InfluxDB 3 feature set and using InfluxDB 3 Enterprise.
 
 ## Headline influxdb3 features on display
 
@@ -119,8 +119,8 @@ flowchart LR
 ## The fastest path — `make demo`
 
 Runs the whole story as one sectioned terminal walk-through. **Opens
-with a printed overview** of the headline-features and actor breakdown and
-**then waits on a keypress** so you can talk through the
+with a printed overview** of the headline-features and actor breakdown.
+Then, **waits on a keypress** so you can talk through the
 architecture before the stack starts and the browser steals focus. After the
 keypress: prereq check, email prompt (first run only), stack up, browser
 opens to the UI, fires the `thermal_runaway` scenario, queries the alerts
