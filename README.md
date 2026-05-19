@@ -7,13 +7,13 @@ for 4 battery packs × 192 cells (~2,000 points/sec), runs anomaly detection
 and an HTTP API as Python plugins **inside the database**, and ships a
 control-room dashboard (site-state banner, pack status cards, animated
 energy-flow schematic, pack-tabbed cell heatmap, event log) — all built on
-the InfluxDB 3 Enterprise feature set.
+the `influxdb3` feature set and using InfluxDB 3 Enterprise.
 
-## Headline Enterprise features on display
+## Headline influxdb3 features on display
 
 > What you'll actually see when you run `make demo`.
 
-### ⬢ Processing Engine — Python plugins running INSIDE the database
+### Processing Engine — Python plugins running INSIDE the database
 
 Three trigger types, each in its own short Python file under [`plugins/`](plugins/):
 
@@ -25,7 +25,7 @@ Three trigger types, each in its own short Python file under [`plugins/`](plugin
 
 The thermal-runaway scenario in the demo proves the WAL trigger is real: alert rows you query at the end were written by the plugin, not the simulator.
 
-### ⬢ Last Value Cache + Distinct Value Cache — table-valued SQL functions
+### Last Value Cache + Distinct Value Cache — table-valued SQL functions
 
 The LVC keeps the latest value for each unique tag set in memory. A
 single-row lookup is sub-millisecond; the full 768-row scan in this demo
@@ -50,7 +50,7 @@ bess --tags ... --fields name:type,...`) before creating the caches, so a
 fresh data volume can boot from zero into a fully-functional dashboard
 without waiting for the simulator's first write. See `influxdb/schema.md`.
 
-### ⬢ Offline admin token bootstrap
+### Offline admin token bootstrap
 
 A production-ready pattern for getting an admin token into a fresh Enterprise server with **no manual setup**:
 
@@ -118,9 +118,9 @@ flowchart LR
 
 ## The fastest path — `make demo`
 
-Runs the whole story as one colored, sectioned terminal walk-through. **Opens
-with a printed overview** — the same headline-features and actor breakdown
-as above — **then waits on a keypress** so you can talk through the
+Runs the whole story as one sectioned terminal walk-through. **Opens
+with a printed overview** of the headline-features and actor breakdown and
+**then waits on a keypress** so you can talk through the
 architecture before the stack starts and the browser steals focus. After the
 keypress: prereq check, email prompt (first run only), stack up, browser
 opens to the UI, fires the `thermal_runaway` scenario, queries the alerts
